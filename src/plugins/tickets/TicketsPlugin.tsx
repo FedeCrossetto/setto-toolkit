@@ -11,6 +11,7 @@ import { EmptyState } from '../../core/components/EmptyState'
 import type { IconComponent } from '../../core/types'
 import { buildTicketComment, type CommentFormat } from '../captures/ticket-comment'
 import { thumbUrl, type CaptureEntry } from '../captures/types'
+import { loadEvidence } from '../captures/load-evidence'
 import type { NoteContent } from '../notes/types'
 import {
   exportMarkdown, filterSummaries, jiraUrl, normalizeKey, noteIdFor, noteTemplate, SOURCE_LABEL,
@@ -201,8 +202,7 @@ function TicketPage({ ticketKey, rev, onChanged, onForget }: { ticketKey: string
   }
 
   const loadCaptures = async (): Promise<CaptureEntry[]> =>
-    (await Promise.all(d.refs.capture.slice(0, 60).map((r) => invoke<CaptureEntry>('captures:get', r.id).catch(() => null))))
-      .filter((c): c is CaptureEntry => !!c)
+    (await loadEvidence(d.refs.capture.map((r) => r.id), (id) => invoke<CaptureEntry>('captures:get', id)))
       // El nombre de la imagen lleva la clave aunque la captura la tenga sólo en el texto (igual que al exportar).
       .map((c) => ({ ...c, ticket: d.key }))
 
@@ -210,7 +210,9 @@ function TicketPage({ ticketKey, rev, onChanged, onForget }: { ticketKey: string
 
   const openComment = async (): Promise<void> => {
     setBusy(true)
-    try { setComment({ caps: await loadCaptures() }) } finally { setBusy(false) }
+    try { setComment({ caps: await loadCaptures() }) }
+    catch (e) { toast.show(`No se pudo cargar la evidencia: ${errMsg(e)}`, 'error') }
+    finally { setBusy(false) }
   }
 
   const exportAll = async (): Promise<void> => {
@@ -218,10 +220,10 @@ function TicketPage({ ticketKey, rev, onChanged, onForget }: { ticketKey: string
     try {
       const caps = await loadCaptures()
       const evidence = buildTicketComment({ ticket: d.key, captures: caps, notes: d.refs.note.map((n) => n.title), clips: clipsText }, 'md', true)
-      const notes = (await Promise.all(d.refs.note.map((n) => invoke<NoteContent>('notes:read', n.id).catch(() => null))))
-        .filter((n): n is NoteContent => !!n).map((n) => ({ title: n.meta.title, content: n.content }))
+      const notes = (await loadEvidence(d.refs.note.map((n) => n.id), (id) => invoke<NoteContent>('notes:read', id)))
+        .map((n) => ({ title: n.meta.title, content: n.content }))
       const md = exportMarkdown(d.key, title || d.title, evidence, notes, d.refs.file.map((f) => String(f.extra?.path ?? f.id)))
-      const r = await invoke<{ canceled?: boolean; dir?: string; images?: number }>('tickets:export', d.key, md)
+      const r = await invoke<{ canceled?: boolean; dir?: string; images?: number }>('tickets:export', d.key, md, caps.map((c) => c.id))
       if (!r.canceled) toast.show(`Exportado: ${r.images ?? 0} imagen${r.images === 1 ? '' : 'es'} + ${d.key}.md`, 'success')
     } catch (e) { toast.show(`No se pudo exportar: ${errMsg(e)}`, 'error') } finally { setBusy(false) }
   }

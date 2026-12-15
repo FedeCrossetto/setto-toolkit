@@ -216,7 +216,7 @@ export const handlers: PluginHandlers = {
     })
 
     /** Carpeta `<elegida>/<KEY>` con las imágenes (mismos nombres que el comentario) y `<KEY>.md`. */
-    registerHandler(ipcMain, 'tickets:export', async (event, key: string, markdown: string) => {
+    registerHandler(ipcMain, 'tickets:export', async (event, key: string, markdown: string, ids: string[]) => {
       const k = assertKey(key)
       if (typeof markdown !== 'string') throw new Error('Contenido inválido')
       const win = BrowserWindow.fromWebContents(event.sender)
@@ -225,18 +225,24 @@ export const handlers: PluginHandlers = {
       if (canceled || !filePaths[0]) return { canceled: true }
       const out = path.join(filePaths[0], k)
       fs.mkdirSync(out, { recursive: true })
-      const caps = (index().get(k) ?? []).filter((r) => r.source === 'capture')
+      const allowed = new Set((index().get(k) ?? []).filter((r) => r.source === 'capture').map((r) => r.id))
+      if (!Array.isArray(ids) || ids.length !== new Set(ids).size || ids.some((id) => !allowed.has(id))) {
+        throw new Error('Cambió la evidencia del ticket. Actualizá y volvé a exportar.')
+      }
       const all = new Map(captureItems().map((c) => [c.id, c]))
-      const entries = caps.map((r) => all.get(r.id)!).filter(Boolean)
+      const entries = ids.map((id) => all.get(id)!).filter(Boolean)
         .map((c) => ({ file: String(c.extra!.file), title: c.title, createdAt: c.at, ticket: k }))
         .sort((a, b) => a.createdAt - b.createdAt)
+      if (entries.length !== ids.length || entries.some((e) => !isValidCaptureFile(e.file))) {
+        throw new Error('Faltan capturas para completar la exportación.')
+      }
       const names = uniqueExportNames(entries)
       let images = 0
-      entries.forEach((e, i) => {
-        if (!isValidCaptureFile(e.file)) return
-        try { fs.copyFileSync(userData(path.join('captures', e.file)), path.join(out, names[i]!)); images++ } catch { /* borrada */ }
-      })
-      fs.writeFileSync(path.join(out, `${k}.md`), markdown, 'utf-8')
+      for (const [i, e] of entries.entries()) {
+        await fs.promises.copyFile(userData(path.join('captures', e.file)), path.join(out, names[i]!))
+        images++
+      }
+      await fs.promises.writeFile(path.join(out, `${k}.md`), markdown, 'utf-8')
       void shell.openPath(out)
       return { dir: out, images }
     })

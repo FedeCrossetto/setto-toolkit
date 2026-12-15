@@ -13,6 +13,7 @@ import { listItemMotion, shouldAnimateList } from '../../core/motion'
 import { MarkdownPreview } from '../file-editor/components/MarkdownPreview'
 import { migrateEditorBuffers } from './migration'
 import type { NoteContent, NoteMeta } from './types'
+import { readAfterSave } from './navigation'
 import { NoteLinks, findByTitle, linkifyWikiLinks } from './NoteLinks'
 import { ReminderDialog, formatReminder } from './ReminderDialog'
 import { clearReminder, setReminder, useReminderMap } from './reminders'
@@ -92,7 +93,8 @@ export function NotesPlugin(): JSX.Element {
   const contentRef = useRef('')
   const dirtyRef = useRef(false)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const savingRef = useRef<Promise<void> | null>(null)
+  const savingRef = useRef<Promise<boolean> | null>(null)
+  const revision = useRef(0)
 
   const upsertMeta = useCallback((meta: NoteMeta) => {
     setNotes((prev) => sortNotes([meta, ...prev.filter((n) => n.id !== meta.id)]))
@@ -109,11 +111,13 @@ export function NotesPlugin(): JSX.Element {
   }, [notify])
 
   // ── Saving ────────────────────────────────────────────────────────────────
-  const flush = useCallback(async (): Promise<void> => {
+  const flush = useCallback(async (): Promise<boolean> => {
     if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null }
-    if (savingRef.current) await savingRef.current
+    while (savingRef.current) {
+      if (!(await savingRef.current)) return false
+    }
     const id = selectedRef.current
-    if (!id || !dirtyRef.current) return
+    if (!id || !dirtyRef.current) return true
     const text = contentRef.current
     dirtyRef.current = false
     setSaveState('saving')
@@ -122,18 +126,20 @@ export function NotesPlugin(): JSX.Element {
         const meta = await api.write(id, text)
         upsertMeta(meta)
         setSaveState(dirtyRef.current ? 'dirty' : 'saved')
+        return true
       } catch (err) {
         dirtyRef.current = true
         setSaveState('error')
         notify(`No se pudo guardar la nota: ${errMsg(err)}`, 'error')
+        return false
       }
     })()
     savingRef.current = p
-    await p
-    savingRef.current = null
+    try { return await p } finally { savingRef.current = null }
   }, [notify, upsertMeta])
 
   const onChange = (text: string): void => {
+    revision.current++
     setContent(text)
     contentRef.current = text
     dirtyRef.current = true
@@ -151,17 +157,17 @@ export function NotesPlugin(): JSX.Element {
   }
 
   const openNote = useCallback(async (id: string, focusEditor = false): Promise<void> => {
-    await flush()
     try {
-      const res = await api.read(id)
-      selectedRef.current = id
-      contentRef.current = res.content
-      dirtyRef.current = false
-      setSelectedId(id)
-      setContent(res.content)
-      setSaveState('idle')
-      upsertMeta(res.meta)
-      if (focusEditor) { setPreview(false); focusEditorEnd() }
+      await readAfterSave(revision, flush, () => api.read(id), (res) => {
+        selectedRef.current = id
+        contentRef.current = res.content
+        dirtyRef.current = false
+        setSelectedId(id)
+        setContent(res.content)
+        setSaveState('idle')
+        upsertMeta(res.meta)
+        if (focusEditor) { setPreview(false); focusEditorEnd() }
+      })
     } catch (err) {
       notify(`No se pudo abrir la nota: ${errMsg(err)}`, 'error')
       void refresh()
@@ -169,7 +175,7 @@ export function NotesPlugin(): JSX.Element {
   }, [flush, refresh, notify, upsertMeta])
 
   const createNote = useCallback(async (initial = ''): Promise<void> => {
-    await flush()
+    if (!(await flush()) || dirtyRef.current) return
     try {
       const meta = await api.write(null, initial)
       upsertMeta(meta)
@@ -233,9 +239,10 @@ export function NotesPlugin(): JSX.Element {
     if (!(p as { notes?: boolean } | undefined)?.notes) return
     void refresh()
     const id = selectedRef.current
-    if (id && !dirtyRef.current) {
+    const version = revision.current
+    if (id && !dirtyRef.current && !savingRef.current) {
       api.read(id).then((res) => {
-        if (selectedRef.current !== id || dirtyRef.current) return
+        if (selectedRef.current !== id || dirtyRef.current || version !== revision.current) return
         contentRef.current = res.content
         setContent(res.content)
       }, () => undefined)
@@ -290,6 +297,7 @@ export function NotesPlugin(): JSX.Element {
   const selected = notes.find((n) => n.id === selectedId) ?? null
 
   const clearSelection = (): void => {
+    revision.current++
     if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null }
     selectedRef.current = null
     dirtyRef.current = false
@@ -299,7 +307,7 @@ export function NotesPlugin(): JSX.Element {
 
   // Selected note vanished from the list (deleted outside the app, folder changed)
   useEffect(() => {
-    if (loaded && selectedId && !notes.some((n) => n.id === selectedId)) clearSelection()
+    if (loaded && selectedId && !dirtyRef.current && !savingRef.current && !notes.some((n) => n.id === selectedId)) clearSelection()
   })
 
   // ── Actions ───────────────────────────────────────────────────────────────
@@ -322,8 +330,9 @@ export function NotesPlugin(): JSX.Element {
     if (!ok) return
     try {
       const wasSelected = selectedRef.current === note.id
-      if (wasSelected) clearSelection()
+      if (wasSelected && (!(await flush()) || dirtyRef.current)) return
       await api.remove(note.id)
+      if (selectedRef.current === note.id) clearSelection()
       clearReminder(note.id)
       const ordered = [...filtered.filter((n) => n.pinned), ...filtered.filter((n) => !n.pinned)]
       const idx = ordered.findIndex((n) => n.id === note.id)
@@ -358,7 +367,7 @@ export function NotesPlugin(): JSX.Element {
   }
 
   const chooseDir = async (): Promise<void> => {
-    await flush()
+    if (!(await flush()) || dirtyRef.current) return
     try {
       const chosen = await api.chooseDir()
       if (!chosen) return

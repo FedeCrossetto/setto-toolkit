@@ -8,6 +8,7 @@ import type { ClipView } from '../../core/clip-utils'
 import type { NoteMeta } from '../notes/types'
 import { buildTicketComment, type CommentFormat, type TicketMaterial } from './ticket-comment'
 import type { CaptureEntry, CaptureQueryResult } from './types'
+import { loadEvidence } from './load-evidence'
 
 /**
  * "Todo lo de un ticket": al filtrar Capturas por un ticket, muestra cuántas
@@ -34,10 +35,13 @@ export function TicketPanel({ ticket, onOpenNote, onClear }: { ticket: string; o
 
   const build = async (): Promise<void> => {
     // El detalle completo (nota + OCR) sólo se pide al armar el comentario.
-    const caps = (await Promise.all(ids.slice(0, 40).map((id) => window.api.invoke<CaptureEntry>('captures:get', id).catch(() => null))))
-      .filter((c): c is CaptureEntry => !!c)
-    setMaterial({ ticket, captures: caps, notes: notes.map((n) => n.title), clips })
-    setOpen(true)
+    try {
+      const captures = await loadEvidence(ids, (id) => window.api.invoke<CaptureEntry>('captures:get', id))
+      setMaterial({ ticket, captures, notes: notes.map((n) => n.title), clips })
+      setOpen(true)
+    } catch {
+      toast.show('No se pudieron leer todas las capturas. Actualizá la lista e intentá de nuevo.', 'error')
+    }
   }
 
   const text = material ? buildTicketComment(material, format, withOcr) : ''
