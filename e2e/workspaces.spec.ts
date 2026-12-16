@@ -61,7 +61,7 @@ test('espacios, paneles, actividad y búsqueda por fuente', async () => {
     await page.keyboard.press('Control+k')
     await page.getByLabel('Buscar en', { exact: true }).selectOption('builtin-modules')
     await page.getByRole('dialog').getByRole('textbox').fill('Editor')
-    await expect(page.getByRole('option').filter({ hasText: 'Editor' }).first()).toBeVisible()
+    await expect(page.getByRole('listbox').getByRole('option').filter({ hasText: 'Editor' }).first()).toBeVisible()
     await page.keyboard.press('Escape')
     await page.getByLabel('Personalizar espacio').click()
     await page.getByRole('button', { name: 'Eliminar espacio' }).click()
