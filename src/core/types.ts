@@ -43,6 +43,7 @@ export interface Tab {
 export type Theme = 'dark' | 'light'
 
 export interface AppState {
+  spaces: import('./workspaces').Spaces
   /**
    * Modules currently mounted, least → most recently used (LRU, see
    * `src/core/navigation.ts`). The shell shows one module at a time; there are
@@ -84,7 +85,8 @@ export interface AppState {
 }
 
 export type AppAction =
-  | { type: 'OPEN_TAB'; pluginId: string }
+  | { type: 'SET_SPACES'; spaces: import('./workspaces').Spaces }
+  | { type: 'OPEN_TAB'; pluginId: string; enable?: boolean }
   | { type: 'CLOSE_TAB'; tabId: string }
   | { type: 'SET_ACTIVE_TAB'; tabId: string }
   | { type: 'TOGGLE_COMMAND_PALETTE' }

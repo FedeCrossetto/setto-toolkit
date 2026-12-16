@@ -38,6 +38,7 @@ import { Tooltip } from '../../core/components/Tooltip'
 import type { MenuItem } from './components/ContextMenu'
 import { useModuleSubtitle, usePluginIntent } from '../../core/AppContext'
 import { LogToolbar } from './components/LogToolbar'
+import { LogReport } from './components/LogReport'
 import { TabSwitcher } from './components/TabSwitcher'
 import { SplitLayout, SplitPaneHeader } from './components/SplitView'
 import { useSplitView } from './hooks/useSplitView'
@@ -56,8 +57,8 @@ let newFileCount = 0
 // ── Session persistence ───────────────────────────────────────────────────────
 const SESSION_KEY = 'file-editor:session'
 type SavedTab =
-  | { path: string; name: string; dirtyContent?: string; encoding?: FileEncoding; eol?: EolKind }
-  | { path: null; name: string; content: string; language: FileLanguage; encoding?: FileEncoding; eol?: EolKind }
+  | { path: string; name: string; dirtyContent?: string; mtime?: number; encoding?: FileEncoding; eol?: EolKind }
+  | { path: null; name: string; content: string; language: FileLanguage; dirty?: boolean; encoding?: FileEncoding; eol?: EolKind }
 /** Labels for the status-bar encoding chip */
 const ENCODING_LABEL: Record<FileEncoding, string> = {
   utf8: 'UTF-8', utf8bom: 'UTF-8 con BOM', utf16le: 'UTF-16 LE', utf16be: 'UTF-16 BE', windows1252: 'Windows-1252',
@@ -65,8 +66,6 @@ const ENCODING_LABEL: Record<FileEncoding, string> = {
 /** Strip Electron's "Error invoking remote method 'x': Error:" prefix from IPC errors */
 const ipcErrorMessage = (e: unknown): string =>
   (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
-/** Cap for persisting unsaved edits per file — avoids blowing the localStorage quota */
-const MAX_DIRTY_PERSIST = 1024 * 1024
 interface SavedSession { tabs: SavedTab[]; activePath: string | null; activeName: string | null }
 
 // ── Path helpers ──────────────────────────────────────────────────────────────
@@ -170,6 +169,8 @@ export function FileEditor(): JSX.Element {
 
   const editorRef      = useRef<EditorHandle | null>(null)
   const restoredRef    = useRef(false)
+  const [sessionReady, setSessionReady] = useState(false)
+  const [report, setReport] = useState(false)
   /** Last session save threw (localStorage full): unsaved edits would be lost on close */
   const [sessionSaveFailed, setSessionSaveFailed] = useState(false)
   const dragTabRef     = useRef<string | null>(null)
@@ -248,11 +249,9 @@ export function FileEditor(): JSX.Element {
   })
 
   // ── Report dirty state to global AppContext (drives TabBar dot indicator) ─
-  // The close confirmation only cares about edits the session can't restore: files over
-  // MAX_DIRTY_PERSIST, or everything if the last session save failed (storage full).
   useEffect(() => {
     const hasDirty = tabs.some((t) => t.isDirty)
-    const atRisk = hasDirty && (sessionSaveFailed || tabs.some((t) => t.isDirty && t.path !== null && t.content.length > MAX_DIRTY_PERSIST))
+    const atRisk = hasDirty && sessionSaveFailed
     dispatch({ type: 'SET_PLUGIN_DIRTY', pluginId: 'file-editor', dirty: hasDirty, atRisk })
   }, [tabs, dispatch, sessionSaveFailed])
 
@@ -275,11 +274,11 @@ export function FileEditor(): JSX.Element {
   useEffect(() => {
     if (restoredRef.current) return
     restoredRef.current = true
-    const raw = localStorage.getItem(SESSION_KEY)
-    if (!raw) return
+    // Don't replace the previous session with an empty one while files are loading.
     let session: SavedSession
-    try { session = JSON.parse(raw) } catch { return }
-    if (!session.tabs?.length) return
+    try { session = JSON.parse(localStorage.getItem(SESSION_KEY) ?? '{}') }
+    catch { setSessionSaveFailed(true); return }
+    if (!session?.tabs?.length) { setSessionReady(true); return }
 
     // Capture at mount time: if the OS requested a specific file (editorTarget),
     // don't let session restore override the active tab once it completes.
@@ -291,10 +290,17 @@ export function FileEditor(): JSX.Element {
         session.tabs.map(async (saved) => {
           if (saved.path === null) {
             const buf = openBuffer(saved.name, saved.content, saved.language)
-            if (saved.encoding || saved.eol) updateTab(buf.id, { encoding: saved.encoding, eol: saved.eol })
+            updateTab(buf.id, { encoding: saved.encoding, eol: saved.eol, isDirty: saved.dirty ?? !!saved.content })
             return { tab: buf, path: null as null, name: saved.name }
           }
           const tab = await openFile(saved.path)
+          if (saved.dirtyContent !== undefined && (!tab || tab.truncated ||
+            (saved.mtime !== undefined && saved.mtime !== tab.lastModified && saved.dirtyContent !== tab.content))) {
+            const buf = openBuffer('Recuperado - ' + saved.name, saved.dirtyContent, detectLanguage(saved.name))
+            updateTab(buf.id, { isDirty: true, encoding: saved.encoding, eol: saved.eol })
+            showToast('El original cambió o no está disponible. Recuperamos una copia de ' + saved.name, 'warning', 6000)
+            return { tab: buf, path: saved.path, name: saved.name }
+          }
           // Re-apply unsaved edits captured before the last close/crash
           if (tab && saved.dirtyContent !== undefined && saved.dirtyContent !== tab.content) {
             updateTab(tab.id, { content: saved.dirtyContent, isDirty: true })
@@ -314,22 +320,23 @@ export function FileEditor(): JSX.Element {
         )
         if (active?.tab) setActiveId(active.tab.id)
       }
-    })()
+      setSessionReady(true)
+    })().catch(() => setSessionSaveFailed(true))
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // ── Session save ──────────────────────────────────────────────────────────
   useEffect(() => {
-    if (!restoredRef.current) return
-    if (tabs.length === 0) { localStorage.removeItem(SESSION_KEY); return }
+    if (!sessionReady) return
     try {
+      if (tabs.length === 0) { localStorage.removeItem(SESSION_KEY); setSessionSaveFailed(false); return }
       const session: SavedSession = {
         tabs: tabs.map((t) => t.path === null
-          ? { path: null, name: t.name, content: t.content, language: t.language, encoding: t.encoding, eol: t.eol }
+          ? { path: null, name: t.name, content: t.content, language: t.language, dirty: t.isDirty, encoding: t.encoding, eol: t.eol }
           : {
               path: t.path, name: t.name,
               // Persist unsaved edits so a crash or accidental close never loses work
-              ...(t.isDirty && t.content.length <= MAX_DIRTY_PERSIST ? { dirtyContent: t.content } : {}),
+              ...(t.isDirty ? { dirtyContent: t.content, mtime: t.lastModified } : {}),
               // Clean tabs re-detect encoding/EOL from disk on restore; dirty ones keep the user's choice
               ...(t.isDirty ? { encoding: t.encoding, eol: t.eol } : {}),
             }),
@@ -339,7 +346,7 @@ export function FileEditor(): JSX.Element {
       localStorage.setItem(SESSION_KEY, JSON.stringify(session))
       setSessionSaveFailed(false)
     } catch { setSessionSaveFailed(true) /* storage full: unsaved edits won't survive a close */ }
-  }, [tabs, activeId, activeTab])
+  }, [tabs, activeId, activeTab, sessionReady])
 
   // (settings is now a fixed modal — no click-outside needed)
 
@@ -1275,6 +1282,9 @@ export function FileEditor(): JSX.Element {
                 </button>
               </Tooltip>
             )}
+            {activeTab && !isImagePath(activeTab.path) && (
+              <button className="ui-btn ui-btn-ghost ui-btn-sm" onClick={() => setReport(true)}>Analizar log</button>
+            )}
             <Tooltip label="Apertura rápida" shortcut="Ctrl+P">
               <button onClick={() => setQuickOpen(true)} aria-label="Apertura rápida" className="ui-btn ui-btn-ghost ui-btn-icon">
                 <FolderSearch size={15} />
@@ -1422,6 +1432,16 @@ export function FileEditor(): JSX.Element {
           </div>
         </div>
 
+        {sessionSaveFailed && <p role="alert" className="bg-warning/10 text-warning p-2 t-footnote">
+          No se pudo respaldar la sesión local. Guardá los archivos manualmente antes de cerrar.
+        </p>}
+        {activeTab && report && <LogReport key={activeTab.id} text={activeTab.content} partial={!!(activeTab.truncated || activeTab.tailMode)}
+          onClose={() => setReport(false)} onJump={line => {
+            setReport(false)
+            setActiveLogView(DEFAULT_LOG_VIEW)
+            if (activeTab.tailMode) updateTab(activeTab.id, { frozen: true })
+            requestAnimationFrame(() => editorRef.current?.scrollToLine(line))
+          }} />}
         {/* Monitoring / log bar — only relevant for files that exist on disk */}
         {activeTab?.path && (
           <LogToolbar
@@ -1580,7 +1600,8 @@ export function FileEditor(): JSX.Element {
                   )}
                 </div>
               ) : (
-                <EmptyState onOpen={openDialog} recents={recents} onOpenRecent={(p) => void openFile(p)} />
+                <EmptyState onOpen={openDialog} onNew={createNewFile} onQuick={() => setQuickOpen(true)}
+                  onFind={() => setShowFind(true)} recents={recents} onOpenRecent={(p) => void openFile(p)} />
               )}
             </SplitLayout>
 
@@ -1998,10 +2019,15 @@ function FileListItem({
   )
 }
 
-function EmptyState({ onOpen, recents = [], onOpenRecent }: { onOpen: () => void; recents?: RecentFile[]; onOpenRecent?: (path: string) => void }): JSX.Element {
+function EmptyState({ onOpen, onNew, onQuick, onFind, recents = [], onOpenRecent }: {
+  onOpen: () => void; onNew: () => void; onQuick: () => void; onFind: () => void
+  recents?: RecentFile[]; onOpenRecent?: (path: string) => void
+}): JSX.Element {
+  const [filter, setFilter] = useState('')
+  const matches = recents.filter(r => r.path.toLowerCase().includes(filter.trim().toLowerCase()))
   return (
     <motion.div
-      className="flex flex-col items-center justify-center h-full gap-5 text-center select-none px-6 bg-surface"
+      className="editor-start flex flex-col items-center h-full gap-4 text-center select-none overflow-auto bg-surface"
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }}
     >
       <span className="icon-tile w-12 h-12 rounded-xl"><FileText size={22} /></span>
@@ -2013,22 +2039,32 @@ function EmptyState({ onOpen, recents = [], onOpenRecent }: { onOpen: () => void
         </p>
       </div>
 
-      <button onClick={onOpen} className="ui-btn ui-btn-outline">
-        <Import size={14} />Abrir archivo
-      </button>
+      <div className="editor-actions">
+        {([
+          ['Ctrl+O', 'Abrir archivo', onOpen, Import],
+          ['Ctrl+T', 'Nuevo archivo', onNew, FilePlus],
+          ['Ctrl+P', 'Apertura rápida', onQuick, FileText],
+          ['Ctrl+⇧+F', 'Buscar en archivos', onFind, FolderSearch],
+        ] as const).map(([key, label, action, Icon]) => (
+          <button key={key} onClick={action}><Icon size={16} />{label}<kbd className="kbd-chip">{key}</kbd></button>
+        ))}
+      </div>
 
       {recents.length > 0 && onOpenRecent && (
-        <div className="w-full max-w-[420px] text-left">
+        <div className="w-full max-w-[550px] text-left">
           <p className="t-section uppercase tracking-[0.08em] px-1 mb-1.5">Recientes</p>
           <div className="flex flex-col gap-px rounded-(--r-lg) ring-1 ring-(--hairline) bg-on-surface/[0.015] p-1">
-            {recents.slice(0, 6).map((r) => {
+            {recents.length > 5 && <input value={filter} onChange={e => setFilter(e.target.value)} className="w-full p-2 t-body bg-transparent"
+              placeholder="Filtrar por archivo o carpeta" aria-label="Filtrar recientes" />}
+            {!matches.length && <p className="p-2 t-footnote">Sin coincidencias</p>}
+            {matches.slice(0, filter ? matches.length : 6).map((r) => {
               const Icon = languageIcon(detectLanguage(r.name))
               const dir = r.path.replace(/[\\/][^\\/]*$/, '')
               return (
                 <button key={r.path} type="button" onClick={() => onOpenRecent(r.path)} title={r.path}
                   className="stagger-in flex items-center gap-2.5 px-2.5 py-1.5 rounded-[9px] hover:bg-on-surface/5 transition-colors min-w-0">
                   <Icon size={14} className="text-primary shrink-0" />
-                  <span className="t-footnote font-medium text-on-surface shrink-0">{r.name}</span>
+                  <span className="t-footnote font-medium text-on-surface truncate max-w-[65%] shrink-0">{r.name}</span>
                   <span className="t-caption text-on-surface-variant truncate">{dir}</span>
                 </button>
               )
@@ -2037,19 +2073,6 @@ function EmptyState({ onOpen, recents = [], onOpenRecent }: { onOpen: () => void
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-x-6 gap-y-2 t-footnote text-on-surface-variant">
-        {([
-          ['Ctrl+O', 'Abrir archivo'],
-          ['Ctrl+P', 'Apertura rápida'],
-          ['Ctrl+T', 'Nuevo archivo'],
-          ['Ctrl+⇧+F', 'Buscar en archivos'],
-        ] as const).map(([key, label]) => (
-          <span key={key} className="flex items-center gap-2">
-            <kbd className="kbd-chip px-1.5! shrink-0">{key}</kbd>
-            <span>{label}</span>
-          </span>
-        ))}
-      </div>
     </motion.div>
   )
 }

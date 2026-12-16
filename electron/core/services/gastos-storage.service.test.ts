@@ -8,7 +8,7 @@ let tmpDir: string
 vi.mock('electron', () => ({
   app: { getPath: () => tmpDir },
   safeStorage: {
-    isEncryptionAvailable: () => false, // disabled in test env — values stored as-is
+    isEncryptionAvailable: () => true,
     encryptString: (s: string) => Buffer.from(s),
     decryptString: (b: Buffer) => b.toString(),
   },

@@ -65,10 +65,11 @@ export class SettingsService {
   }
 
   private encrypt(value: string): string {
-    if (safeStorage.isEncryptionAvailable()) {
-      return ENC_PREFIX + safeStorage.encryptString(value).toString('base64')
+    if (!value) return ''
+    if (!safeStorage.isEncryptionAvailable()) {
+      throw new Error('No se guardó la credencial. El cifrado del sistema no está disponible.')
     }
-    return value
+    return ENC_PREFIX + safeStorage.encryptString(value).toString('base64')
   }
 
   private decrypt(raw: string): string {

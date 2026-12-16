@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useReducer, useEffect, useRef, type ReactNode } from 'react'
+import { useCallback, useContext, useReducer, useEffect, useRef, type ReactNode } from 'react'
+import { AppContext, type AppContextValue } from './app-context-instance'
 import { withViewTransition } from './fx'
 import type { AppState, AppAction, Tab, Theme, PluginIntent } from './types'
 import { allPlugins, getPlugin } from './plugin-registry'
@@ -83,16 +84,22 @@ function getInitialOnboarding(): boolean {
 /** Primer arranque en esta PC (se muestra la bienvenida). Se calcula una sola vez. */
 export const IS_FRESH_INSTALL = getInitialOnboarding()
 
+import { restoreSpaces, SPACE_KEY, visit } from './workspaces'
+
 const initialDisabled = getInitialDisabledPlugins()
 const initialTabs = getInitialTabs(initialDisabled)
+const spaces = restoreSpaces(localStorage.getItem(SPACE_KEY), initialTabs.activeTabId ?? 'dashboard',
+  (id) => !!getPlugin(id) && !initialDisabled.includes(id))
+const first = spaces.items[spaces.current]!
 
 const initialState: AppState = {
-  openTabs: initialTabs.openTabs,
-  activeTabId: initialTabs.activeTabId,
+  spaces,
+  openTabs: (first.side ? [first.side, first.main] : [first.main]).map(id => ({ tabId: id, pluginId: id })),
+  activeTabId: first.main,
   commandPaletteOpen: false,
   keyboardShortcutsOpen: false,
   theme: getInitialTheme(),
-  sidebarCollapsed: getInitialSidebarCollapsed(),
+  sidebarCollapsed: first.collapsed ?? getInitialSidebarCollapsed(),
   disabledPlugins: initialDisabled,
   dirtyPlugins: {},
   moduleSubtitles: {},
@@ -106,21 +113,49 @@ const keepAlive = (pluginId: string): boolean => !!getPlugin(pluginId)?.keepAliv
  * activo (o el estado "sin guardar"), se reordena y se desmontan los viejos.
  */
 function rootReducer(state: AppState, action: AppAction): AppState {
-  const next = appReducer(state, action)
-  if (next.openTabs === state.openTabs && next.activeTabId === state.activeTabId && next.dirtyPlugins === state.dirtyPlugins) return next
-  const openTabs = touchMounted(next.openTabs, next.activeTabId, next.dirtyPlugins, undefined, keepAlive)
+  let next = appReducer(state, action)
+  if (next.openTabs === state.openTabs && next.activeTabId === state.activeTabId && next.dirtyPlugins === state.dirtyPlugins && next.spaces === state.spaces) return next
+  const { current, items } = next.spaces
+  let space = items[current]!
+  if (next.activeTabId && (next.activeTabId !== state.activeTabId || next.spaces.current !== state.spaces.current)) {
+    space = visit(space, next.activeTabId, Date.now())
+  }
+  if (space.side && !next.openTabs.some(t => t.tabId === space.side)) space = { ...space, side: undefined }
+  if (space !== items[current]) next = { ...next, spaces: { current, items: items.map((s,i) => i === current ? space : s) } }
+  const openTabs = touchMounted(next.openTabs, next.activeTabId, next.dirtyPlugins, undefined, id => id === space.side || keepAlive(id))
   return openTabs === next.openTabs ? next : { ...next, openTabs }
 }
 
 function appReducer(state: AppState, action: AppAction): AppState {
   switch (action.type) {
+    case 'SET_SPACES': {
+      const { current, items } = action.spaces
+      const space = items[current]!
+      const enabled = (id: string) => !!getPlugin(id) && !state.disabledPlugins.includes(id)
+      const main = enabled(space.main) ? space.main : 'dashboard'
+      const side = space.side && enabled(space.side) && space.side !== main ? space.side : undefined
+      const tabs = [...state.openTabs]
+      for (const id of [main, side]) {
+        if (id && !tabs.some(t => t.tabId === id)) tabs.push({ tabId: id, pluginId: id })
+      }
+      const sidebarCollapsed = space.collapsed ?? state.sidebarCollapsed
+      return { ...state, openTabs: tabs, activeTabId: main, sidebarCollapsed,
+        spaces: { current, items: items.map((s,i) => {
+          if (i === current) return { ...s, main, side, collapsed: sidebarCollapsed }
+          return s === state.spaces.items[state.spaces.current] ? { ...s, collapsed: state.sidebarCollapsed } : s
+        }) } }
+    }
     case 'OPEN_TAB': {
+      const disabledPlugins = action.enable
+        ? state.disabledPlugins.filter(id => id !== action.pluginId)
+        : state.disabledPlugins
       const existing = state.openTabs.find((t) => t.pluginId === action.pluginId)
-      if (existing) return { ...state, activeTabId: existing.tabId }
+      if (existing) return { ...state, disabledPlugins, activeTabId: existing.tabId }
       const newTab: Tab = { tabId: action.pluginId, pluginId: action.pluginId }
       return {
         ...state,
         openTabs: [...state.openTabs, newTab],
+        disabledPlugins,
         activeTabId: newTab.tabId,
       }
     }
@@ -145,7 +180,8 @@ function appReducer(state: AppState, action: AppAction): AppState {
     case 'SET_THEME':
       return { ...state, theme: action.theme }
     case 'TOGGLE_SIDEBAR':
-      return { ...state, sidebarCollapsed: !state.sidebarCollapsed }
+      return { ...state, sidebarCollapsed: !state.sidebarCollapsed, spaces: { ...state.spaces,
+        items: state.spaces.items.map((s,i) => i === state.spaces.current ? { ...s, collapsed: !state.sidebarCollapsed } : s) } }
     case 'OPEN_IN_EDITOR': {
       // Open the file-editor tab and store the target path/line for the plugin to consume
       const existing = state.openTabs.find((t) => t.pluginId === 'file-editor')
@@ -275,13 +311,6 @@ function appReducer(state: AppState, action: AppAction): AppState {
   }
 }
 
-interface AppContextValue {
-  state: AppState
-  dispatch: React.Dispatch<AppAction>
-}
-
-const AppContext = createContext<AppContextValue | null>(null)
-
 export function AppProvider({ children }: { children: ReactNode }): JSX.Element {
   const [state, rawDispatch] = useReducer(rootReducer, initialState)
   const stateRef = useRef(state)
@@ -290,9 +319,13 @@ export function AppProvider({ children }: { children: ReactNode }): JSX.Element 
   const dispatch = useCallback((action: AppAction) => {
     const prev = stateRef.current
     const next = rootReducer(prev, action)
-    if (next.activeTabId !== prev.activeTabId) withViewTransition(() => rawDispatch(action))
+    if (next.activeTabId !== prev.activeTabId && !prev.spaces.items[prev.spaces.current]?.side) withViewTransition(() => rawDispatch(action))
     else rawDispatch(action)
   }, [])
+
+  useEffect(() => {
+    try { localStorage.setItem(SPACE_KEY, JSON.stringify(state.spaces)) } catch { /* storage unavailable */ }
+  }, [state.spaces])
 
   useEffect(() => {
     const html = document.documentElement

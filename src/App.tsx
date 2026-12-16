@@ -5,6 +5,10 @@ import { AppProvider, useApp } from './core/AppContext'
 import { useAppFont } from './core/hooks/useAppFont'
 import { useUiScale } from './core/hooks/useUiScale'
 import { Sidebar } from './core/components/Sidebar'
+import { WorkspaceBar } from './core/components/WorkspaceBar'
+import { SplitHandle } from './core/components/SplitHandle'
+import { PluginIcon } from './core/pluginIcons'
+import './styles/studio.css'
 import { TopBar } from './core/components/TopBar'
 import { FocusBar } from './core/components/FocusBar'
 import { ModuleSwitcher } from './core/components/ModuleSwitcher'
@@ -34,6 +38,7 @@ const pluginIndex = (id: string): number => allPlugins.findIndex((p) => p.id ===
 
 function AppShell(): JSX.Element {
   const { state, dispatch } = useApp()
+  const space = state.spaces.items[state.spaces.current]!
   // Windows 11: fondo Mica en el marco (electron/core/mica.ts). Windows sigue el claro/oscuro de la app.
   // Va sólo si el claro/oscuro de la app coincide con el de Windows: se vuelve a preguntar al cambiar el tema.
   useEffect(() => {
@@ -102,7 +107,7 @@ function AppShell(): JSX.Element {
   }, [dispatch])
 
   return (
-    <div className="shell-frame flex flex-col h-screen w-screen overflow-hidden bg-sidebar text-on-surface font-sans">
+    <div data-tone={space.color} className="shell-frame flex flex-col h-screen w-screen overflow-hidden bg-sidebar text-on-surface font-sans">
       <div className="flex flex-1 min-h-0">
       {!focusMode && <Sidebar />}
       <CommandPalette />
@@ -120,12 +125,17 @@ function AppShell(): JSX.Element {
           logo) y el panel flotante, debajo, sólo lleva el contenido. */}
       <div className="flex-1 min-w-0 flex flex-col">
       {!focusMode && <TopBar />}
+      {!focusMode && <WorkspaceBar />}
       <main style={{ viewTransitionName: 'module' }} className={`flex-1 min-w-0 flex flex-col overflow-hidden bg-background relative ${focusMode ? '' : 'app-panel mb-2 mr-2'}`}>
         {focusMode && <FocusBar onExit={() => setFocusMode(false)} />}
 
-        {/* Un módulo visible a la vez; los usados hace poco quedan montados y
-            ocultos (LRU en AppContext / navigation.ts) para conservar su estado. */}
-        <div className="flex-1 overflow-hidden relative">
+        <div className="flex-1 overflow-hidden relative grid min-h-0 min-w-0 bg-(--hairline)"
+          data-split={space.side ? 'true' : undefined}
+          style={{
+            gridTemplateColumns: space.side && !space.rows ? 'var(--drag-size, ' + space.ratio + '%) minmax(0,1fr)' : 'minmax(0,1fr)',
+            gridTemplateRows: space.side && space.rows ? 'var(--drag-size, ' + space.ratio + '%) minmax(0,1fr)' : 'minmax(0,1fr)',
+          }}>
+          {space.side && <SplitHandle />}
           {state.openTabs.length === 0 ? (
             <div className="flex items-center justify-center h-full min-h-[200px]">
               <EmptyState
@@ -142,18 +152,33 @@ function AppShell(): JSX.Element {
               if (!plugin) return null
               const Component = plugin.component
               const active = state.activeTabId === tab.tabId
+              const visible = active || space.side === tab.tabId
+              const slot = !space.side || active !== !!space.flipped ? 1 : 2
+              const focusPanel = (): void => {
+                if (visible && !active) dispatch({ type: 'SET_ACTIVE_TAB', tabId: tab.tabId })
+              }
               return (
                 <div
                   key={tab.tabId}
-                  className={`absolute inset-0 w-full h-full overflow-auto ${active ? '' : 'hidden'}`}
+                  className={`relative min-w-0 min-h-0 overflow-auto bg-background ${visible ? '' : 'hidden'}`}
+                  onPointerDownCapture={focusPanel}
+                  onFocusCapture={focusPanel}
                   data-module={tab.pluginId}
-                  aria-hidden={active ? undefined : true}
+                  data-focused={active}
+                  aria-hidden={visible ? undefined : true}
                   // Sin fill-mode `both`: un transform residual rompería los `position: fixed` del módulo.
-                  style={active ? { animation: 'tabIn 0.18s var(--ease-mac) backwards' } : undefined}
+                  style={{ gridColumn: space.rows ? 1 : slot, gridRow: space.rows ? slot : 1,
+                    animation: active && !space.side ? 'tabIn 0.18s var(--ease-mac) backwards' : undefined }}
                 >
-                  <ErrorBoundary label={plugin.name}>
+                  {space.side && visible && <button className="panel-heading" aria-label={'Enfocar ' + plugin.name}
+                    onClick={focusPanel}>
+                    <PluginIcon icon={plugin.icon} size={15} />
+                    {plugin.name}
+                    <span className="truncate font-normal text-on-surface-variant">{state.moduleSubtitles[tab.pluginId]}</span>
+                  </button>}
+                  <ErrorBoundary key={tab.tabId} label={plugin.name}>
                     <Suspense fallback={<PluginLoadingFallback />}>
-                      <div className="h-full w-full">
+                      <div className="module-content h-full w-full">
                         <Component />
                       </div>
                     </Suspense>

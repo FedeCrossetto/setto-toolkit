@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
-import { CaretDown, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react'
+import { CaretDown, PanelLeftClose, PanelLeftOpen, Plus, Search } from 'lucide-react'
+import { OPEN_PALETTE_EVENT } from './CommandPalette'
 import { useApp } from '../AppContext'
 import { allPlugins } from '../plugin-registry'
 import { PluginIcon, shortName } from '../pluginIcons'
@@ -63,7 +64,7 @@ function SidebarItem({
         collapsed ? 'flex-col items-center justify-center gap-[3px] py-[7px]' : 'items-center gap-2.5 h-(--nav-row-h) px-2.5'
       } ${active ? '' : 'hover:bg-on-surface/4 dark:hover:bg-white/4'}`}
     >
-      {/* Activo = pastilla oscura (clara en modo oscuro); se desliza de un ítem al otro. */}
+      {/* Indicador compartido entre los módulos. */}
       {active && (
         <motion.span layoutId="sidebar-active" className="nav-pill absolute inset-0 z-0 rounded-[9px]" transition={SPRING.snappy} />
       )}
@@ -188,7 +189,7 @@ export function Sidebar(): JSX.Element {
         <img src="./setto-logo.png" alt="" draggable={false} className="w-[24px] h-[24px] rounded-[7px] select-none shrink-0" />
         {!collapsed && (
           <>
-            <span className="flex-1 font-semibold text-[14px] tracking-[-0.01em] text-on-surface truncate">Setto</span>
+            <span className="flex-1 font-semibold text-[18px] tracking-[-0.045em] text-on-surface truncate">Setto</span>
             <button
               onClick={() => dispatch({ type: 'TOGGLE_SIDEBAR' })}
               title="Contraer barra lateral"
@@ -213,7 +214,7 @@ export function Sidebar(): JSX.Element {
           <Search size={15} />
           {!collapsed && (
             <>
-              <span className="t-body flex-1 text-left">Buscar</span>
+              <span className="t-body flex-1 text-left">Buscar en Setto</span>
               <span className="flex gap-0.5">
                 <kbd className="kbd-chip">Ctrl</kbd>
                 <kbd className="kbd-chip">K</kbd>
@@ -261,6 +262,18 @@ export function Sidebar(): JSX.Element {
         })}
 
         {/* Tus conexiones: un clic abre SQL con esa conexión. */}
+        {allPlugins.some((p) => state.disabledPlugins.includes(p.id)) && (
+          <button
+            type="button"
+            className={`ui-btn ui-btn-ghost w-full mt-2 text-on-surface-variant ${collapsed ? 'justify-center' : 'justify-start'}`}
+            title="Activar módulos"
+            aria-label="Activar módulos"
+            onClick={() => window.dispatchEvent(new CustomEvent(OPEN_PALETTE_EVENT, { detail: { query: 'activar' } }))}
+          >
+            <Plus size={16} />
+            {!collapsed && 'Activar módulos'}
+          </button>
+        )}
         {!collapsed && connections.length > 0 && (
           <div>
             <div className="h-px bg-(--hairline) mx-1 my-3" />

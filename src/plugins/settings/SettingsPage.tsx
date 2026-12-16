@@ -300,7 +300,7 @@ export function SettingsPage(): JSX.Element {
           </span>
           <p className="t-footnote text-on-surface-variant">
             <span className="font-semibold text-on-surface">El cifrado de credenciales no está disponible</span> en este equipo.
-            Las API keys se guardarán en texto plano (pasa en VMs sin almacén de credenciales o en CI).
+            Para guardar o actualizar claves de API, habilitá el almacén de credenciales del sistema.
           </p>
         </div>
       )}
@@ -370,7 +370,7 @@ export function SettingsPage(): JSX.Element {
       <SyncSettings />
 
       <div id="ajustes-modulos" className="flex flex-col gap-5 scroll-mt-6">
-        <SettingsGroup title="Módulos" description="Los módulos desactivados se ocultan de la barra lateral y de la búsqueda.">
+        <SettingsGroup title="Módulos" description="Los módulos desactivados se ocultan de la barra lateral. Buscalos por nombre en Ctrl+K para volver a activarlos.">
           <SubHeader>Personal</SubHeader>
           {moduleRows(personal)}
         </SettingsGroup>

@@ -5,6 +5,7 @@ import {
 import { allPlugins } from './plugin-registry'
 import { PluginIcon } from './pluginIcons'
 import { scoreMatch } from './palette-logic'
+import { matchDisabledModules } from './disabled-modules'
 import { setExplicitTheme } from './themeMode'
 import type { SearchItem, SearchProvider } from './search'
 import type { IconComponent, PluginManifest, Theme } from './types'
@@ -36,6 +37,24 @@ export function modulesProvider(disabled: string[]): SearchProvider {
           }
         })
         .filter((i): i is SearchItem => i !== null),
+  }
+}
+
+export function disabledModulesProvider(disabled: string[]): SearchProvider {
+  return {
+    id: 'disabled-modules',
+    group: 'Módulos desactivados',
+    search: (query) => matchDisabledModules(allPlugins, disabled, query).map(({ plugin, score }): SearchItem => ({
+      id: `enable:${plugin.id}`,
+      title: `Activar y abrir ${plugin.name}`,
+      subtitle: plugin.description,
+      icon: pluginIconComponent(plugin),
+      score,
+      run: (ctx) => {
+        ctx.dispatch({ type: 'OPEN_TAB', pluginId: plugin.id, enable: true })
+        ctx.notify(`${plugin.name} se agregó a la barra lateral`, 'success')
+      },
+    })),
   }
 }
 

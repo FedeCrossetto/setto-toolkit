@@ -102,14 +102,26 @@ export interface CompareResult { columns: string[]; keyCount: number; rows: Comp
 export function compareSets(a: ResultSet, b: ResultSet, keyCount: number): CompareResult {
   const cols = a.columns
   const k = Math.max(1, Math.min(keyCount, cols.length))
-  const keyOf = (r: (string | null)[]): string => JSON.stringify(r.slice(0, k).map((v) => (v ?? '').trim().toLowerCase()))
+  if (!cols.length || cols.length !== b.columns.length || cols.some((c,i) => c.toLowerCase() !== b.columns[i]!.toLowerCase())) {
+    throw new Error('Las columnas deben coincidir en nombre y orden.')
+  }
+  for (const set of [a, b]) {
+    if ('total' in set && Number(set.total) > set.rows.length) throw new Error('Resultado incompleto. Acotá la consulta antes de comparar.')
+  }
+  const keyOf = (r: (string | null)[]): string => JSON.stringify(r.slice(0, k).map(v => v === null ? null : v.trim().toLowerCase()))
+  const duplicate = (side: string): never => { throw new Error('Clave repetida en ' + side + '. Agregá columnas clave o refiná la consulta.') }
   const mapB = new Map<string, (string | null)[]>()
-  for (const r of b.rows) mapB.set(keyOf(r), r)
+  for (const r of b.rows) {
+    const key = keyOf(r)
+    if (mapB.has(key)) duplicate('B')
+    mapB.set(key, r)
+  }
   const rows: CompareRow[] = []
   let same = 0
   const seen = new Set<string>()
   for (const ra of a.rows) {
     const key = keyOf(ra)
+    if (seen.has(key)) duplicate('A')
     seen.add(key)
     const rb = mapB.get(key)
     if (!rb) { rows.push({ key: ra.slice(0, k).map((v) => v ?? ''), status: 'only-a', a: ra, changed: [] }); continue }

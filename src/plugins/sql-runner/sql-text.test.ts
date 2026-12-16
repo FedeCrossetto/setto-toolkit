@@ -40,6 +40,16 @@ describe('tabTitle', () => {
 })
 
 describe('compareSets', () => {
+  it('rejects ambiguous keys and partial or incompatible results', () => {
+    const one = { columns: ['k'], rows: [['a']] }
+    const repeated = { ...one, rows: [['a'], ['A ']] }
+    const partial = { ...one, total: 8 }
+    expect(() => compareSets(one, repeated, 1)).toThrow('repetida en B')
+    expect(() => compareSets(repeated, one, 1)).toThrow('repetida en A')
+    expect(() => compareSets(partial, one, 1)).toThrow('incompleto')
+    expect(() => compareSets(one, { ...one, columns: ['x'] }, 1)).toThrow('columnas')
+    expect(compareSets({ ...one, rows: [[null]] }, { ...one, rows: [['']] }, 1).same).toBe(0)
+  })
   const cols = ['GROUP', 'SUBJECT', 'VALUE']
   it('sólo lo distinto, por clave (sin importar mayúsculas)', () => {
     const a = { columns: cols, rows: [['Cashier', 'Mode', '1'], ['Account', 'AllowDuplicate', '0'], ['Only', 'A', 'x']] }

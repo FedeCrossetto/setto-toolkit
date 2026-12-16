@@ -260,10 +260,10 @@ export class GastosStorageService {
 
   saveSupabaseConfig(payload: { url: string; serviceKey: string }): void {
     const url = payload.url.trim()
-    if (url) this.settings.set(SETTINGS_KEY_URL, url)
     if (payload.serviceKey.trim()) {
       this.settings.set(SETTINGS_KEY_SERVICE, payload.serviceKey.trim())
     }
+    if (url) this.settings.set(SETTINGS_KEY_URL, url)
   }
 
   private getServiceKey(): string {

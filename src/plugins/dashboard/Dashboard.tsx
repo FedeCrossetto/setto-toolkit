@@ -4,6 +4,8 @@ import {
   Ticket, Wallet,
 } from 'lucide-react'
 import { useApp } from '../../core/AppContext'
+import { getPlugin } from '../../core/plugin-registry'
+import { PluginIcon } from '../../core/pluginIcons'
 import { EmptyState } from '../../core/components/EmptyState'
 import { Skeleton } from '../../core/components/Skeleton'
 import { SegmentedControl } from '../../core/components/SegmentedControl'
@@ -508,7 +510,8 @@ function ClipboardWidget({ clips, onRetry }: { clips: Loadable<ClipView[]>; onRe
 
 // ── Dashboard ────────────────────────────────────────────────────────────────
 export function Dashboard(): JSX.Element {
-  const { state } = useApp()
+  const { state, dispatch } = useApp()
+  const shortcuts = state.spaces.items[state.spaces.current]?.shortcuts
   const active = state.activeTabId === 'dashboard'
   const isOn = (id: string): boolean => !state.disabledPlugins.includes(id)
   const [userName, setUserName] = useState<string | null>(null)
@@ -557,43 +560,57 @@ export function Dashboard(): JSX.Element {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [state.disabledPlugins])
 
-  const show = { gastos: isOn('gastos'), sql: isOn('sql-runner'), credentials: isOn('credentials'), tickets: isOn('tickets') || isOn('captures') }
+  const show = { gastos: isOn('gastos'), sql: isOn('sql-runner'), credentials: isOn('credentials'), tickets: isOn('tickets') }
   const [bento, reloadBento] = useBentoData(stamp, { sql: show.sql, credentials: show.credentials })
   const gastosResult = summary.status === 'ready' ? summary.data : null
   const bentoData = { ...bento, gastos: gastosResult, ticketsAt: tickets.status === 'ready' ? tickets.data.map((t) => t.at) : [] }
 
   const lower = [
-    isOn('captures') && <TicketsWidget key="tickets" tickets={tickets} onRetry={reloadTickets} />,
+    show.tickets && <TicketsWidget key="tickets" tickets={tickets} onRetry={reloadTickets} />,
     isOn('credentials') && <KeysWidget key="keys" keys={keys} onRetry={reloadKeys} />,
     <AjustesCard key="ajustes" />,
   ].filter(Boolean)
-  const widgets = [
-    isOn('snippets') && <SnippetsWidget key="snippets" snippets={snippets} onUsed={reloadSnippets} onRetry={reloadSnippets} />,
+  const priority = [
     isOn('file-editor') && <RecentFilesWidget key="files" recents={recents} onRetry={reloadRecents} />,
+    isOn('snippets') && <SnippetsWidget key="snippets" snippets={snippets} onUsed={reloadSnippets} onRetry={reloadSnippets} />,
+  ].filter(Boolean)
+  const widgets = [
     isOn('captures') && <ClipboardWidget key="clips" clips={clips} onRetry={reloadClips} />,
     isOn('notes') && <NotesWidget key="notes" notes={notes} onRetry={reloadNotes} />,
   ].filter(Boolean)
   // El bento se acomoda según los módulos activos.
   const right = [show.gastos, show.sql].filter(Boolean).length
+  const favorites = ['sql-runner', 'file-editor', 'snippets']
+  const launch = [...new Set([...(shortcuts ?? []), ...favorites])].filter(isOn)
 
   return (
-    <div className="min-h-full">
+    <div className="studio-home min-h-full">
       <div className="px-4 py-4 w-full flex flex-col gap-3">
-        <div className="grid grid-cols-12 gap-3">
-          <HeroCard name={userName} now={now} data={bentoData} show={show}
-            className={`col-span-12 ${right ? 'lg:col-span-5 lg:row-span-2' : ''}`} />
-          {show.gastos && <GastosCard result={gastosResult} className={`col-span-12 sm:col-span-6 ${show.sql ? 'lg:col-span-4' : 'lg:col-span-7'}`} />}
-          {show.sql && <ConexionesCard profiles={bento.profiles} onTested={reloadBento} className={`col-span-12 sm:col-span-6 ${show.gastos ? 'lg:col-span-3' : 'lg:col-span-7'}`} />}
-          {show.sql && <ConsultasCard history={bento.history} className="col-span-12 lg:col-span-7" />}
+        <div className="home-launch">
+          {launch.map(id => {
+              const plugin = getPlugin(id)
+              return plugin && <button key={id} onClick={() => dispatch({ type: 'OPEN_TAB', pluginId: id })}>
+                <PluginIcon icon={plugin.icon} size={18} />{plugin.name}
+              </button>
+            })}
         </div>
-
+        <div className="home-priority">
+          {show.sql && <ConsultasCard history={bento.history} className="min-w-0" />}
+          {priority}
+        </div>
         {(capture.note || capture.expense || capture.snippet) && (
           <QuickCapture enabled={capture} onNoteCreated={reloadNotes} />
         )}
+        <div className="grid grid-cols-12 gap-3">
+          <HeroCard name={userName} now={now} data={bentoData} show={show}
+            className={`col-span-12 ${right ? 'lg:col-span-5' : ''}`} />
+          {show.gastos && <GastosCard result={gastosResult} className={`col-span-12 sm:col-span-6 ${show.sql ? 'lg:col-span-4' : 'lg:col-span-7'}`} />}
+          {show.sql && <ConexionesCard profiles={bento.profiles} onTested={reloadBento} className={`col-span-12 sm:col-span-6 ${show.gastos ? 'lg:col-span-3' : 'lg:col-span-7'}`} />}
+        </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 items-stretch">{lower}</div>
-        {/* Los widgets que haya se reparten todo el ancho (sin huecos al final de la fila). */}
-        {widgets.length > 0 && <div className="grid grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-3 items-stretch">{widgets}</div>}
+
+        {widgets.length > 0 && <div className="studio-widgets grid gap-3 items-stretch">{widgets}</div>}
+        <div className="studio-widgets grid gap-3 items-stretch">{lower}</div>
       </div>
     </div>
   )

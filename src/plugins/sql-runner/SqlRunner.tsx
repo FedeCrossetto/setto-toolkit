@@ -53,6 +53,7 @@ const ZOOM_KEY = 'sql-runner:zoom'
 const FONT_KEY = 'sql-runner:font-size'
 
 interface RunState {
+  origin?: string
   runId: string; running: boolean; startedAt: number; result: QueryResult | null; view: ResultView
   /** Lo que se ejecutó (para volver a correrlo después de aplicar cambios de la grilla) */
   text?: string; lineOffset?: number
@@ -292,7 +293,7 @@ export function SqlRunner(): JSX.Element {
     if (typeof result.line === 'number') result.line += lineOffset
     const problem = connectionProblem(result)
     if (problem) setFix({ profileId: profile.id, reason: problem, error: result.error, retry: () => void executeRef.current() })
-    setRuns((r) => ({ ...r, [tab.id]: { runId, running: false, startedAt: r[tab.id]?.startedAt ?? Date.now(), result, view: firstView(result.sets.length), text, lineOffset, ...(commitFlash.current && result.ok ? { flash: { keys: commitFlash.current, until: Date.now() + 4000 } } : {}) } }))
+    setRuns((r) => ({ ...r, [tab.id]: { runId, running: false, origin: [profile.name, tab.database || profile.database].filter(Boolean).join(' / '), startedAt: r[tab.id]?.startedAt ?? Date.now(), result, view: firstView(result.sets.length), text, lineOffset, ...(commitFlash.current && result.ok ? { flash: { keys: commitFlash.current, until: Date.now() + 4000 } } : {}) } }))
     commitFlash.current = null
     if (result.ok && result.sets.length) void finishEdit(tab.id, runId, text, result, editPrep)
     const missing = missingObject(result)
@@ -538,9 +539,9 @@ export function SqlRunner(): JSX.Element {
 
   if (profiles.length === 0) {
     return (
-      <div className="h-full grid place-items-center">
+      <div className="sql-start h-full grid place-items-center overflow-auto">
         <EmptyState icon={Server} title="Primero, una conexión"
-          description="Guardá tus servidores en Conexiones → Bases de datos (Main, LPS, QA…) y ejecutá consultas acá, sin perder nunca lo que escribiste."
+          description="Agregá tu servidor en Conexiones → Bases de datos para abrir el editor SQL y consultar tus tablas."
           action={<button className="ui-btn ui-btn-primary" onClick={() => dispatch({ type: 'OPEN_TAB', pluginId: 'connections' })}>Ir a Conexiones</button>} />
       </div>
     )
@@ -687,7 +688,15 @@ export function SqlRunner(): JSX.Element {
 
   return (
     <div className="flex flex-col h-full min-h-0 bg-background" onKeyDownCapture={onKeyDownCapture} style={zoom !== 1 ? { zoom } : undefined}>
-      {mode === 'compare' || !tab ? <>{topBar}{mode === 'compare' && <CompareView profiles={profiles} onFix={setFix} />}</> : (
+      {mode === 'compare' || !tab ? <>{topBar}{mode === 'compare' && <CompareView profiles={profiles} onFix={setFix}
+        snapshots={tabsState.tabs.flatMap(t => {
+          const r = runs[t.id]
+          if (!r?.result?.ok) return []
+          return r.result.sets.map((set, i) => ({
+            id: r.runId + ':' + i, set,
+            label: [r.origin, t.title, '#' + (i + 1), new Date(r.startedAt).toLocaleTimeString()].join(' · '),
+          }))
+        })} />}</> : (
         <div className="flex-1 min-h-0 flex">
           {explorerOpen && profile && (
             <aside className="w-[272px] shrink-0 hairline-r bg-surface min-h-0">
@@ -700,7 +709,7 @@ export function SqlRunner(): JSX.Element {
           <div className="flex-1 min-w-0 flex flex-col">
           {topBar}
           {/* Conexión, base, modo lectura y ejecutar */}
-          <div className="relative flex items-center gap-2 px-3 h-[46px] hairline-b bg-surface shrink-0">
+          <div className="sql-tools relative flex flex-wrap items-center gap-1.5 px-2 py-1.5 hairline-b bg-surface shrink-0" data-write={!tab.readOnly}>
             {connColor(profile?.id)
               ? <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[2px]" style={{ background: `linear-gradient(to right, ${connColor(profile?.id)}, transparent 60%)` }} />
               : TONE[envTone(profile?.tag)].bar && <span aria-hidden className={`pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-linear-to-r ${TONE[envTone(profile?.tag)].bar} via-transparent to-transparent`} />}
@@ -746,9 +755,18 @@ export function SqlRunner(): JSX.Element {
                 onChange={(v) => { patchTab(tab.id, { sql: v }); if (run?.result && !run.result.ok && errSeen[tab.id] !== run.runId) setErrSeen((m) => ({ ...m, [tab.id]: run.runId })) }} />
             </div>
             {/* Divisor */}
-            <div role="separator" aria-orientation="horizontal" onPointerDown={startDrag}
-              className="h-[6px] -my-[3px] relative z-10 cursor-row-resize group shrink-0">
-              <div className="absolute inset-x-0 top-[2.5px] h-px bg-(--hairline-strong) group-hover:bg-primary/60 transition-colors" />
+            <div className="sql-layout flex items-center gap-1 px-2 hairline-b hairline-t shrink-0">
+              <span className="t-footnote font-semibold truncate">Resultados</span>
+              <div role="separator" aria-orientation="horizontal" onPointerDown={startDrag}
+                title="Arrastrar para ajustar" className="flex-1 h-7 grid place-items-center cursor-row-resize group">
+                <span className="w-8 h-1 rounded-full bg-on-surface/20 group-hover:bg-primary" />
+              </div>
+              {([['Consulta', 0.78], ['Mitad', 0.5], ['Datos', 0.22]] as const).map(([label, size]) =>
+                <button key={label} className="ui-btn ui-btn-sm ui-btn-ghost" aria-pressed={ratio === size}
+                  onClick={() => {
+                    setRatio(size)
+                    try { localStorage.setItem(RATIO_KEY, String(size)) } catch { /* solo esta sesión */ }
+                  }}>{label}</button>)}
             </div>
             {/* Resultados */}
             <div className="flex-1 min-h-0 flex flex-col bg-surface">

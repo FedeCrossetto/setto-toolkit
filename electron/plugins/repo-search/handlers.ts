@@ -522,8 +522,8 @@ export const handlers: PluginHandlers = {
           resolvedUsername = username ?? workspace
         }
 
-        settings.set(settingKey(provider, 'username'), resolvedUsername)
         settings.set(settingKey(provider, 'token'), token)
+        settings.set(settingKey(provider, 'username'), resolvedUsername)
         settings.set(settingKey(provider, 'workspace'), workspace)
         if (picture) settings.set(settingKey(provider, 'picture'), picture)
         return { ok: true, username: resolvedUsername }

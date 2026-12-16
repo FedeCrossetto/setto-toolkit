@@ -137,6 +137,7 @@ export function SnippetManager(): JSX.Element {
   const [loaded, setLoaded]           = useState(false)
   const [selectedId, setSelectedId]   = useState<string | null>(null)
   const [search, setSearch]           = useState('')
+  const [pane, setPane] = useState<'filters' | 'list' | 'detail'>('list')
   const [source, setSource]           = useState<Source>({ kind: 'smart', id: 'all' })
   const [tagFilter, setTagFilter]     = useState<string | null>(null)
   const [langFilter, setLangFilter]   = useState<SnippetLanguage | null>(null)
@@ -216,6 +217,7 @@ export function SnippetManager(): JSX.Element {
       setSearch('')
       setEditing(null)
       setSelectedId(pendingOpen)
+      setPane('detail')
       requestAnimationFrame(() => {
         listRef.current?.querySelector(`[data-id="${CSS.escape(pendingOpen)}"]`)?.scrollIntoView({ block: 'nearest' })
       })
@@ -325,6 +327,7 @@ export function SnippetManager(): JSX.Element {
   }
 
   const startNew = (partial: Partial<SnippetFormState> = {}): void => {
+    setPane('detail')
     setForm(emptyForm({ collectionId: source.kind === 'collection' ? source.id : null, ...partial }))
     setEditing('new')
   }
@@ -455,7 +458,11 @@ export function SnippetManager(): JSX.Element {
   useModuleSubtitle('snippets', snippets.length ? `${snippets.length} snippet${snippets.length === 1 ? '' : 's'}` : null)
 
   return (
-    <div ref={rootRef} className="flex h-full overflow-hidden bg-background">
+    <div ref={rootRef} className="snippet-studio flex h-full overflow-hidden bg-background" data-pane={pane}>
+      <div className="snippet-switch">
+        {(['filters', 'list', 'detail'] as const).map((id,i) => <button key={id} className="ui-btn ui-btn-sm ui-btn-ghost"
+          aria-pressed={pane === id} onClick={() => setPane(id)}>{['Filtros', 'Lista', editing ? 'Edición' : 'Detalle'][i]}</button>)}
+      </div>
       {/* ── Sidebar ─────────────────────────────────────────────────────── */}
       <aside className="pane-nav shrink-0 flex flex-col hairline-r overflow-hidden">
         <div className="px-3 pt-4 pb-2 shrink-0 space-y-3">
@@ -463,23 +470,7 @@ export function SnippetManager(): JSX.Element {
             <h2 className="t-headline text-on-surface">Snippets</h2>
             <span className="t-caption font-medium tabular-nums text-on-surface-variant/70">{snippets.length}</span>
           </div>
-          <div className="fl-search">
-            <Search size={14} className="text-on-surface-variant/70 shrink-0" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar snippets"
-              aria-label="Buscar snippets"
-              className="flex-1 min-w-0 bg-transparent t-body text-on-surface outline-hidden"
-            />
-            {search && (
-              <button onClick={() => setSearch('')} aria-label="Limpiar búsqueda" className="text-on-surface-variant hover:text-on-surface">
-                <X size={13} />
-              </button>
-            )}
-          </div>
         </div>
-
         <nav className="flex-1 overflow-y-auto px-2.5 pb-3 pt-1">
           <div className="flex flex-col gap-px">
             <NavRow active={isSmart('all')} icon={LayoutGrid} label="Todos" count={snippets.length} onClick={() => setSource({ kind: 'smart', id: 'all' })} />
@@ -570,6 +561,12 @@ export function SnippetManager(): JSX.Element {
 
       {/* ── List ────────────────────────────────────────────────────────── */}
       <section className="pane-list shrink-0 flex flex-col hairline-r overflow-hidden">
+        <div className="fl-search mx-3 mt-3 shrink-0">
+          <Search size={14} />
+          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar snippets"
+            aria-label="Buscar snippets" className="flex-1 min-w-0 bg-transparent t-body outline-hidden" />
+          {search && <button onClick={() => setSearch('')} aria-label="Limpiar búsqueda"><X size={14} /></button>}
+        </div>
         <div className="pl-4 pr-3 pt-4 pb-3 flex items-center gap-2 hairline-b shrink-0">
           <div className="flex-1 min-w-0">
             <div className="t-headline text-on-surface truncate">{sourceTitle}</div>
@@ -607,7 +604,7 @@ export function SnippetManager(): JSX.Element {
                   {...listItemMotion(shouldAnimateList(visible.length))}
                   key={s.id}
                   data-id={s.id}
-                  onClick={() => { setSelectedId(s.id); setEditing(null) }}
+                  onClick={() => { setSelectedId(s.id); setEditing(null); setPane('detail') }}
                   onDoubleClick={() => applySnippet(s, 'copy')}
                   className={`w-full text-left px-2.5 py-2 rounded-[10px] border transition-colors duration-100 ${
                     active ? 'nav-active' : 'border-transparent hover:bg-on-surface/3 dark:hover:bg-white/4'
@@ -646,7 +643,7 @@ export function SnippetManager(): JSX.Element {
             collections={collections}
             isNew={editing === 'new'}
             onSave={() => void saveSnippet()}
-            onCancel={() => setEditing(null)}
+            onCancel={() => { setEditing(null); if (!selected) setPane('list') }}
           />
         ) : selected ? (
           <SnippetDetail

@@ -4,7 +4,7 @@ import { CornerDownLeft, Search } from 'lucide-react'
 import { useApp } from '../AppContext'
 import { useToast } from './Toast'
 import { searchProviders } from '../search-registry'
-import { actionsProvider, modulesProvider } from '../search-builtin'
+import { actionsProvider, disabledModulesProvider, modulesProvider } from '../search-builtin'
 import {
   buildGroups, cycleGroup, moveSelection, pushRecent, resolveSelection, type ProviderResult,
 } from '../palette-logic'
@@ -43,6 +43,7 @@ export function CommandPalette(): JSX.Element | null {
 
   const open = state.commandPaletteOpen
   const [query, setQuery] = useState('')
+  const [source, setSource] = useState('')
   const [results, setResults] = useState<Record<string, ProviderResult>>({})
   const [loading, setLoading] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -78,7 +79,7 @@ export function CommandPalette(): JSX.Element | null {
   useEffect(() => {
     const onOpen = (e: Event): void => {
       const q = (e as CustomEvent<{ query?: string } | undefined>).detail?.query ?? ''
-      if (open) { setQuery(q); return }
+      if (open) { setSource(''); setQuery(q); return }
       pendingQuery.current = q
       dispatch({ type: 'TOGGLE_COMMAND_PALETTE' })
     }
@@ -90,6 +91,7 @@ export function CommandPalette(): JSX.Element | null {
   useEffect(() => {
     if (!open) return
     setQuery(pendingQuery.current ?? '')
+    setSource('')
     pendingQuery.current = null
     setResults({})
     setSelectedId(null)
@@ -101,29 +103,34 @@ export function CommandPalette(): JSX.Element | null {
   const providers = useMemo(() => {
     const disabled = state.disabledPlugins
     const external = searchProviders.filter((p) => !p.pluginId || !disabled.includes(p.pluginId))
-    return { actions: actionsProvider(disabled, state.theme), modules: modulesProvider(disabled), external }
+    return { actions: actionsProvider(disabled, state.theme), modules: modulesProvider(disabled), hidden: disabledModulesProvider(disabled), external }
   }, [state.disabledPlugins, state.theme])
 
   useEffect(() => {
     if (!open) return
     const id = ++runId.current
     const q = query.trim()
+    const activating = !source && /^activar(?:\s|$)/i.test(q) && state.disabledPlugins.length > 0
     // Group order: with no query, actions first; while searching, modules first.
     // `local`: se resuelven en memoria, sin debounce (si no, un Enter rápido abría lo de la búsqueda anterior).
     const ordered: { provider: SearchProvider; order: number; limit?: number; local?: boolean }[] = [
       { provider: recentProvider, order: -100, limit: 5, local: true },
       { provider: providers.actions, order: q ? 1 : 0, limit: q ? 5 : 8, local: true },
       { provider: providers.modules, order: q ? 0 : 1, limit: q ? 5 : 6, local: true },
+      { provider: providers.hidden, order: activating ? -1 : 2, limit: state.disabledPlugins.length, local: true },
       ...providers.external.map((provider, i) => ({ provider, order: provider.order ?? 10 + i })),
     ]
-    const live = new Set(ordered.map((o) => o.provider.id))
+    const active = source
+      ? ordered.filter(o => o.provider.id === source).map(o => ({ ...o, limit: 30 }))
+      : activating ? ordered.filter((o) => o.provider === providers.hidden) : ordered
+    const live = new Set(active.map((o) => o.provider.id))
     // Drop groups of providers that no longer apply (e.g. plugin disabled)
     setResults((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => live.has(k))))
 
-    let pending = ordered.length
+    let pending = active.length
     const run = (local: boolean): void => {
       setLoading(true)
-      for (const { provider, order, limit } of ordered.filter((o) => !!o.local === local)) {
+      for (const { provider, order, limit } of active.filter((o) => !!o.local === local)) {
         Promise.resolve()
           .then(() => provider.search(q))
           .catch((err: unknown) => {
@@ -146,9 +153,9 @@ export function CommandPalette(): JSX.Element | null {
     }
     // Lo local, ya; lo externo (notas, snippets, gastos…), con debounce al escribir.
     run(true)
-    const t = setTimeout(() => run(false), q ? DEBOUNCE_MS : 0)
+    const t = active.some((o) => !o.local) ? setTimeout(() => run(false), q ? DEBOUNCE_MS : 0) : undefined
     return () => clearTimeout(t)
-  }, [open, query, providers])
+  }, [open, query, providers, state.disabledPlugins.length, source])
 
   const groups = useMemo(() => buildGroups(Object.values(results)), [results])
   const effectiveSelected = resolveSelection(groups, selectedId)
@@ -167,7 +174,7 @@ export function CommandPalette(): JSX.Element | null {
 
   const runItem = (item: SearchItem, alt = false): void => {
     close()
-    recentItems = pushRecent(recentItems, item)
+    if (!item.id.startsWith('enable:')) recentItems = pushRecent(recentItems, item)
     const fail = (err: unknown): void => {
       toast.show(err instanceof Error ? err.message : 'No se pudo completar la acción', 'error')
     }
@@ -234,6 +241,21 @@ export function CommandPalette(): JSX.Element | null {
             <span className="w-3.5 h-3.5 rounded-full border-2 border-on-surface/15 border-t-primary animate-spin shrink-0" aria-label="Buscando" />
           )}
           <Kbd>Esc</Kbd>
+        </div>
+        <div className="flex items-center gap-2 px-4 pb-2 t-footnote">
+          <label htmlFor="search-source" className="text-on-surface-variant">Buscar en</label>
+          <select id="search-source" className="bg-surface rounded-md hairline px-2 py-1" value={source}
+            onChange={e => {
+              setSource(e.target.value)
+              setResults({})
+              setSelectedId(null)
+              inputRef.current?.focus()
+            }}>
+            <option value="">Todas las fuentes</option>
+            {[providers.modules, providers.actions, ...providers.external].map(p =>
+              <option key={p.id} value={p.id}>{p.group}</option>)}
+          </select>
+          {!loading && <span className="ml-auto text-on-surface-variant">{flatItems.length} visibles</span>}
         </div>
         </div>
 

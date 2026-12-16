@@ -43,6 +43,8 @@ function ago(t: number): string {
  */
 export function TicketsPlugin(): JSX.Element {
   const toast = useToast()
+  const { state } = useApp()
+  const active = state.openTabs.some((tab) => tab.tabId === state.activeTabId && tab.pluginId === 'tickets')
   const [list, setList] = useState<TicketSummary[]>([])
   const [loaded, setLoaded] = useState(false)
   const [query, setQuery] = useState('')
@@ -61,14 +63,23 @@ export function TicketsPlugin(): JSX.Element {
     setRev((r) => r + 1)
   }, [toast])
 
-  useEffect(() => { void reload() }, [reload])
-  useEffect(() => window.api.on('captures:changed', () => { void reload() }), [reload])
   useEffect(() => {
-    const onFocus = (): void => { void reload() }
-    window.addEventListener('focus', onFocus)
-    const t = setInterval(() => { if (document.visibilityState === 'visible') void reload() }, 20_000)
-    return () => { window.removeEventListener('focus', onFocus); clearInterval(t) }
-  }, [reload])
+    if (!active) return
+    const refresh = (): void => {
+      if (document.visibilityState === 'visible') void reload()
+    }
+    refresh()
+    const unsubscribe = window.api.on('captures:changed', refresh)
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    const timer = setInterval(refresh, 20_000)
+    return () => {
+      unsubscribe()
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+      clearInterval(timer)
+    }
+  }, [active, reload])
 
   const addKey = useCallback(async (raw: string): Promise<boolean> => {
     const k = normalizeKey(raw)
