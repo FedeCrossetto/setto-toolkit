@@ -88,7 +88,7 @@ const SEND_CHANNELS = new Set([
   'snippet-picker:close',
   'captures:start-drag',
   'app:open-in-main',
-  'dock:expand', 'dock:collapse', 'dock:pin', 'dock:want-focus', 'dock:quick-capture',
+  'dock:expand', 'dock:collapse', 'dock:pin', 'dock:want-focus', 'dock:quick-capture', 'dock:move',
   'dock:open',
 ])
 
@@ -116,7 +116,7 @@ const ON_CHANNELS = new Set([
 const DOCK_CHANNELS = new Set([
   'app:open-in-main', 'app:renderer-error', 'app:version',
   'dock:state', 'dock:paste', 'dock:copy-text', 'dock:bump', 'dock:video',
-  'dock:expand', 'dock:collapse', 'dock:pin', 'dock:want-focus', 'dock:quick-capture',
+  'dock:expand', 'dock:collapse', 'dock:pin', 'dock:want-focus', 'dock:quick-capture', 'dock:move',
   'clipboard:history', 'clipboard:copy', 'clipboard:remove', 'clipboard:pin', 'clipboard:open-path', 'clipboard:ocr-image',
   'captures:query', 'captures:copy', 'captures:start-drag', 'captures:changed',
   'clipboard:search', 'captures:copy-ocr',

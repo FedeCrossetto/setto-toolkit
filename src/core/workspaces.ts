@@ -1,4 +1,5 @@
 export interface Space {
+  dockId?: string
   symbol?: string
   color?: string
   shortcuts?: string[]
@@ -15,7 +16,7 @@ export interface Space {
 export type Spaces = { current: number; items: Space[] }
 export const SPACE_KEY = 'setto:spaces:v1'
 export const emptySpace = (name: string, main = 'dashboard'): Space =>
-  ({ name, main, rows: false, ratio: 50, history: [] })
+  ({ name, main, dockId: crypto.randomUUID(), rows: false, ratio: 50, history: [] })
 
 export function restoreSpaces(raw: string | null, fallback: string, valid: (id: string) => boolean): Spaces {
   try {
@@ -26,6 +27,7 @@ export function restoreSpaces(raw: string | null, fallback: string, valid: (id: 
         const main = valid(s.main) ? s.main : 'dashboard'
         return {
           name: s.name, main, side: s.side && s.side !== main && valid(s.side) ? s.side : undefined,
+          dockId: s.dockId || crypto.randomUUID(),
           symbol: typeof s.symbol === 'string' ? s.symbol : undefined,
           color: typeof s.color === 'string' ? s.color : undefined,
           collapsed: typeof s.collapsed === 'boolean' ? s.collapsed : undefined,

@@ -92,14 +92,17 @@ function followCursorDisplay(): boolean {
   }
 }
 
-/** Arriba al centro del área de trabajo (debajo de la barra de tareas si está arriba). */
+const POSITION_KEY = 'dock.position'
+let position = { x: 0.5, y: 0 }
+let drag: { dx: number; dy: number } | null = null
+
 function boundsFor(isExpanded: boolean): Electron.Rectangle {
   const a = area()
-  const center = (width: number): number => Math.round(a.x + (a.width - width) / 2)
-  if (!isExpanded) return { x: center(PILL_WINDOW.width), y: a.y, ...PILL_WINDOW }
-  const panelH = Math.min(a.height - PAD.bottom - 40, PANEL_MAX_HEIGHT)
-  const width = Math.min(PANEL_WIDTH, a.width - 40) + PAD.edge + PAD.outer
-  return { x: center(width), y: a.y, width, height: panelH + PAD.top + PAD.bottom }
+  const width = isExpanded ? Math.min(PANEL_WIDTH + PAD.edge + PAD.outer, a.width) : PILL_WINDOW.width
+  const height = isExpanded ? Math.min(a.height, PANEL_MAX_HEIGHT + PAD.bottom) : PILL_WINDOW.height
+  const x = Math.round(a.x + Math.max(0, Math.min(a.width - width, a.width * position.x - width / 2)))
+  const y = Math.round(a.y + Math.max(0, Math.min(a.height - height, a.height * position.y)))
+  return { x, y, width, height }
 }
 
 /**
@@ -129,12 +132,11 @@ function watchCursor(): void {
   let outSince = 0
   cursorTimer = setInterval(() => {
     if (!dock || dock.isDestroyed() || !expanded) { stopCursorWatch(); return }
-    if (pinned) { outSince = 0; return }
+    if (pinned || drag) { outSince = 0; return }
     const p = screen.getCursorScreenPoint()
     const b = dock.getBounds()
-    const a = area()
     // Sin el aire de la sombra de abajo: ahí el mouse ya está "afuera".
-    const isIn = p.x >= b.x + PAD.edge - 4 && p.x <= b.x + b.width - PAD.outer + 4 && p.y >= Math.min(a.y, b.y) - 4 && p.y <= b.y + b.height - PAD.bottom + 6
+    const isIn = p.x >= b.x + PAD.edge - 4 && p.x <= b.x + b.width - PAD.outer + 4 && p.y >= b.y - 4 && p.y <= b.y + b.height - PAD.bottom + 6
     if (isIn) { inside = true; outSince = 0; return }
     if (openedByKey && !inside) return
     if (!outSince) outSince = Date.now()
@@ -210,7 +212,7 @@ function create(icon: NativeImage | string): void {
     backgroundColor: '#00000000',
     hasShadow: false,
     resizable: false,
-    movable: false,
+    movable: true,
     minimizable: false,
     maximizable: false,
     fullscreenable: false,
@@ -235,7 +237,7 @@ function create(icon: NativeImage | string): void {
     return { action: 'deny' }
   })
   dock.on('blur', () => { if (expanded && !pinned) setExpanded(false) })
-  dock.on('closed', () => { dock = null; expanded = false })
+  dock.on('closed', () => { dock = null; expanded = false; drag = null })
   // Si el proceso de la barra se cae, volver a cargarla en vez de dejarla en blanco.
   dock.webContents.on('render-process-gone', (_e, d) => {
     if (d.reason === 'clean-exit') return
@@ -314,6 +316,34 @@ function registerShortcut(icon: NativeImage | string, settings: SettingsService)
 
 export function registerDock(ipcMain: IpcMain, settings: SettingsService, icon: NativeImage | string, getMainWindow: () => BrowserWindow | null): void {
   getMain = getMainWindow
+  const saved = settings.getJSON<typeof position>(POSITION_KEY)
+  if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) position = saved
+  ipcMain.on('dock:move', (event, phase: unknown) => {
+    if (!dock || dock.isDestroyed() || event.sender !== dock.webContents) return
+    if (phase === 'reset') {
+      drag = null
+      position = { x: 0.5, y: 0 }
+      dock.setBounds(boundsFor(expanded))
+      settings.delete(POSITION_KEY)
+      return
+    }
+    const p = screen.getCursorScreenPoint()
+    const b = dock.getBounds()
+    if (phase === 'start') {
+      drag = { dx: p.x - b.x, dy: p.y - b.y }
+    } else if (drag && phase === 'move') {
+      const display = screen.getDisplayNearestPoint(p)
+      displayId = display.id
+      const a = display.workArea
+      const x = Math.max(a.x, Math.min(a.x + a.width - b.width, p.x - drag.dx))
+      const y = Math.max(a.y, Math.min(a.y + a.height - b.height, p.y - drag.dy))
+      position = { x: (x - a.x + b.width / 2) / a.width, y: (y - a.y) / a.height }
+      dock.setPosition(x, y)
+    } else if (drag && phase === 'end') {
+      drag = null
+      settings.setJSON(POSITION_KEY, position)
+    }
+  })
   registerShortcut(icon, settings)
   // Activada por defecto; Ajustes → Escritorio la apaga. Arranca un poco después
   // para no competir con la ventana principal al abrir.

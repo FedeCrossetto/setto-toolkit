@@ -21,6 +21,7 @@ import { getMonthSummary } from '../plugins/gastos/summary'
 import { classifyContext, isSqlSnippet } from './context'
 import { Bloc, type BlocHandle } from './Bloc'
 import { DockMinimal } from './DockMinimal'
+import { libraryEntries, useDockSpace } from './DockLibrary'
 import { ActiveTicketBar, FrequentRow, LastCopiedCard, TabsConfig, type FrequentItem } from './DockTop'
 import type { QueryFavorite } from '../plugins/sql-runner/types'
 
@@ -232,7 +233,35 @@ const FIELD_LABEL: Record<ClipSearchField, string> = {
   text: 'Copiado', ocr: 'Texto de la imagen', note: 'Nota', title: 'Título', ticket: 'Ticket', app: 'App', window: 'Ventana',
 }
 
+function useDockDrag() {
+  const start = useRef<{ x: number; y: number } | null>(null)
+  const moved = useRef(false)
+  return {
+    moved,
+    onPointerDown(e: React.PointerEvent<HTMLElement>) {
+      if (e.button !== 0) return
+      e.preventDefault()
+      moved.current = false
+      start.current = { x: e.screenX, y: e.screenY }
+      e.currentTarget.setPointerCapture(e.pointerId)
+      window.api.send('dock:move', 'start')
+    },
+    onPointerMove(e: React.PointerEvent<HTMLElement>) {
+      if (!start.current) return
+      if (Math.hypot(e.screenX - start.current.x, e.screenY - start.current.y) > 4) moved.current = true
+      if (moved.current) window.api.send('dock:move', 'move')
+    },
+    onLostPointerCapture() {
+      start.current = null
+      window.api.send('dock:move', 'end')
+    },
+  }
+}
+
 export function Dock(): JSX.Element {
+  const drag = useDockDrag()
+  const space = useDockSpace()
+  const [glass, setGlass] = useState(() => localStorage.getItem('dock:glass') === '1')
   const [st, setSt] = useState<DockState>({ expanded: false, pinned: false, shortcut: null, side: 'right', pad: DEFAULT_PAD })
   const [clips, setClips] = useState<ClipView[]>([])
   const [caps, setCaps] = useState<CaptureLite[]>([])
@@ -460,7 +489,9 @@ export function Dock(): JSX.Element {
       () => (how === 'paste' ? paste({ current: true }, key) : (markPasted(key, 'copy'), say('Imagen copiada · pegala con Ctrl+V'))),
       (e: unknown) => say(cleanErr(e)))
   }
-  const openMain = (a: { pluginId: string; action?: string; payload?: unknown }): void => window.api.send('app:open-in-main', a)
+  const openMain = useCallback((a: { pluginId: string; action?: string; payload?: unknown }): void => window.api.send('app:open-in-main', a), [])
+  const library = useMemo(() => libraryEntries(snippets, favs, openMain, (text, key) => void copy({ text }, key)),
+    [snippets, favs, openMain]) // eslint-disable-line react-hooks/exhaustive-deps
   const collapse = (): void => { window.api.send('dock:pin', false); window.api.send('dock:collapse') }
 
   // ── Claves: copiar sin que la contraseña pase por acá ──────────────────────
@@ -588,6 +619,8 @@ export function Dock(): JSX.Element {
   }, [ctx, snippets, clips, caps])
 
   const items = lists[tab]
+  const gallery = tab === 'caps' && !(words.length && hits)
+  const sidePreview = gallery || !!(words.length && hits)
   const safeActive = Math.min(active, Math.max(0, items.length - 1))
   const previewRaw = previewKey ? items.find((i) => i.key === previewKey) ?? null : null
   // Un resultado de búsqueda se previsualiza como el copiado o la captura que es.
@@ -641,7 +674,8 @@ export function Dock(): JSX.Element {
     setActive(i)
     if (previewTimer.current) clearTimeout(previewTimer.current)
     if (item.type === 'cred') return
-    previewTimer.current = setTimeout(() => setPreviewKey(item.key), PREVIEW_HOVER_MS)
+    if (gallery) setPreviewKey(item.key)
+    else previewTimer.current = setTimeout(() => setPreviewKey(item.key), PREVIEW_HOVER_MS)
   }
   const leaveList = (): void => {
     if (previewTimer.current) clearTimeout(previewTimer.current)
@@ -688,9 +722,10 @@ export function Dock(): JSX.Element {
         setTab(visible[(i + (e.shiftKey ? visible.length - 1 : 1)) % visible.length]!.id)
         return
       }
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || (gallery && !inInput && (e.key === 'ArrowLeft' || e.key === 'ArrowRight'))) {
         e.preventDefault()
-        const next = Math.max(0, Math.min(items.length - 1, safeActive + (e.key === 'ArrowDown' ? 1 : -1)))
+        const step = gallery && (e.key === 'ArrowDown' || e.key === 'ArrowUp') ? 3 : 1
+        const next = Math.max(0, Math.min(items.length - 1, safeActive + (e.key === 'ArrowDown' || e.key === 'ArrowRight' ? step : -step)))
         setActive(next)
         const it = items[next]
         setPreviewKey(it && it.type !== 'cred' ? it.key : null)
@@ -744,12 +779,21 @@ export function Dock(): JSX.Element {
             // Cerrar: se encoge con una curva pareja (no "ease-in", que dejaba todo para el final y se
             // veía como un corte) y se funde al llegar a la pastilla. Main espera COLLAPSE_ANIM_MS.
             exit={{ clipPath: pillClip(), opacity: 0, transition: { duration: 0.3, ease: EASE_CLOSE, opacity: { delay: 0.16, duration: 0.14, ease: 'linear' } } }}>
-            <div className={`relative h-full flex flex-col rounded-b-[26px] overflow-hidden text-on-surface ${PANEL_SURFACE} ${ISLAND_SHADOW}`}>
+            <div className={`relative h-full flex flex-col rounded-b-[26px] overflow-hidden text-on-surface ${PANEL_SURFACE} ${ISLAND_SHADOW}`}
+              style={glass ? { backgroundColor: 'rgb(var(--c-surface) / .84)', backdropFilter: 'blur(20px)' } : undefined}>
               {/* Un toque del color de la app: brillo suave del acento arriba. */}
               <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-linear-to-b from-primary/[0.10] via-primary/[0.03] to-transparent" />
 
               {/* Encabezado */}
               <motion.div {...CONTENT_IN(0.06)} className="relative flex items-center gap-2 pl-3.5 pr-2.5 pt-3 pb-2.5 shrink-0">
+                <button type="button" title="Arrastrar para mover · Doble clic para centrar" aria-label="Mover barra"
+                  className="cursor-grab active:cursor-grabbing touch-none text-on-surface-variant hover:text-primary px-1"
+                  onPointerDown={drag.onPointerDown} onPointerMove={drag.onPointerMove} onLostPointerCapture={drag.onLostPointerCapture}
+                  onDoubleClick={() => window.api.send('dock:move', 'reset')}>
+                  <svg width="12" height="20" viewBox="0 0 12 20" fill="currentColor" aria-hidden>
+                    {[4,10,16].map(y => <g key={y}><circle cx="3" cy={y} r="1.5" /><circle cx="9" cy={y} r="1.5" /></g>)}
+                  </svg>
+                </button>
                 <motion.span className="-my-2.5 -ml-1.5" initial={{ scale: 0.85, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ duration: 0.4, delay: 0.06, ease: EASE_OUT }}>
                   {/* La mascota del widget, sin fondo: mira con la lupa; festeja cuando copiás o pegás. */}
                   <Mascot bare size={44} interactive pose={cheering ? 'listo' : 'buscando'} fallback={
@@ -757,7 +801,9 @@ export function Dock(): JSX.Element {
                   } />
                 </motion.span>
                 {minimal ? (
-                  <span className="flex-1 min-w-0 text-[14px] font-semibold tracking-[-0.01em]" title={st.shortcut ? `${st.shortcut} abre y cierra` : undefined}>Setto</span>
+                  <span className="flex-1 min-w-0 truncate text-[14px] font-semibold tracking-[-0.01em]" title={st.shortcut ? `${st.shortcut} abre y cierra` : undefined}>
+                    Setto <span className="ml-1 text-xs font-normal text-on-surface-variant">/ {space?.name ?? 'Personal'}</span>
+                  </span>
                 ) : (
                   <div className="flex-1 min-w-0 flex items-center gap-1" role="tablist">
                     {visible.map((t) => {
@@ -784,6 +830,11 @@ export function Dock(): JSX.Element {
                 )}
                 <IslandClock />
                 <QuickMenu items={[
+                  { icon: LayoutGrid, label: 'Centrar barra arriba', run: () => window.api.send('dock:move', 'reset') },
+                  { icon: LayoutGrid, label: glass ? 'Fondo sólido' : 'Fondo translúcido', run: () => {
+                    setGlass(!glass)
+                    try { localStorage.setItem('dock:glass', glass ? '0' : '1') } catch { /* sesión actual */ }
+                  } },
                   { icon: NotebookPen, label: 'Nota rápida', run: () => window.api.send('dock:quick-capture') },
                   { icon: Wallet, label: 'Nuevo gasto', run: () => openMain({ pluginId: 'gastos', action: 'quick-add', payload: {} }) },
                   { icon: ScanText, label: 'Texto de imagen', hint: 'OCR de lo copiado', run: () => {
@@ -797,7 +848,7 @@ export function Dock(): JSX.Element {
                 <IconBtn title={st.pinned ? 'Soltar (se esconde sola)' : 'Fijar abierta'} active={st.pinned} onClick={() => window.api.send('dock:pin', !st.pinned)}>
                   {st.pinned ? <PinOff size={14} weight="fill" /> : <Pin size={14} />}
                 </IconBtn>
-                <IconBtn title={minimal ? 'Widget completo (pestañas, capturas, snippets…)' : 'Widget mínimo (copiado y claves)'} active={!minimal} onClick={toggleMinimal}>
+                <IconBtn title={minimal ? 'Widget completo (pestañas, capturas, snippets…)' : 'Widget compacto'} active={!minimal} onClick={toggleMinimal}>
                   <LayoutGrid size={14} />
                 </IconBtn>
                 <IconBtn title="Abrir Setto" onClick={() => openMain({ pluginId: 'dashboard' })}><ArrowUpRight size={14} /></IconBtn>
@@ -806,7 +857,8 @@ export function Dock(): JSX.Element {
 
               {minimal ? (
                 <motion.div {...CONTENT_IN(0.09)} className="relative flex-1 min-h-0 flex flex-col">
-                  <DockMinimal
+                  <DockMinimal key={space?.dockId} spaceId={space?.dockId ?? 'default'} library={library}
+                    openModule={pluginId => openMain({ pluginId })}
                     clips={clips} topCreds={topCreds} allCreds={allCreds} locked={locked}
                     doneKey={pastedKey} doneLabel={DONE_LABEL[doneHow]} flash={flash?.text ?? null}
                     onCopyClip={(id, key) => void copy({ clipId: id }, key)}
@@ -838,7 +890,7 @@ export function Dock(): JSX.Element {
 
               {/* Tarjeta de contenido (como el panel de la ventana principal) */}
               <motion.div {...CONTENT_IN(0.16)} className={`relative flex-1 min-h-0 flex flex-col mx-2 mb-2 rounded-[14px] overflow-hidden ${CARD_SURFACE}`}>
-              {!words.length && tab !== 'bloc' && (
+              {!words.length && tab !== 'bloc' && !gallery && (
                 <div className="shrink-0">
                   {activeTicket && (
                     <ActiveTicketBar ticket={activeTicket} onJira={() => openJira(activeTicket)}
@@ -855,7 +907,7 @@ export function Dock(): JSX.Element {
               )}
               {/* Para lo que estás usando (SSMS → SQL, Jira → el ticket…) y pagos pendientes */}
               <AnimatePresence initial={false}>
-                {!words.length && (suggestions.length > 0 || pending > 0) && (
+                {!words.length && !gallery && (suggestions.length > 0 || pending > 0) && (
                   <motion.div key="ctx" className="px-3.5 pt-2.5 shrink-0 overflow-hidden"
                     initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}
                     transition={{ duration: 0.24, ease: EASE_OUT }}>
@@ -900,8 +952,8 @@ export function Dock(): JSX.Element {
               )}
 
               {/* Lista + vista previa */}
-              <div className="relative flex-1 min-h-0 flex flex-col" onMouseLeave={leaveList}>
-                <div ref={listRef} className={`flex-1 min-h-0 overflow-x-hidden px-2 pt-2 pb-2 ${tab === 'bloc' ? 'flex flex-col overflow-y-hidden' : 'overflow-y-auto'}`}>
+              <div className={`relative flex-1 min-h-0 flex ${sidePreview ? 'flex-row' : 'flex-col'}`} onMouseLeave={leaveList}>
+                <div ref={listRef} className={`flex-1 min-w-0 min-h-0 overflow-x-hidden px-2 pt-2 pb-2 ${tab === 'bloc' ? 'flex flex-col overflow-y-hidden' : 'overflow-y-auto'}`}>
                   <AnimatePresence mode="wait" initial={false}>
                     <motion.div key={tab} className={tab === 'bloc' ? 'flex-1 min-h-0' : undefined}
                       initial={{ opacity: 0, x: tabDir * 12 }} animate={{ opacity: 1, x: 0, transition: { duration: 0.24, ease: EASE_OUT } }}
@@ -922,7 +974,7 @@ export function Dock(): JSX.Element {
                       )}
                       {tab === 'bloc' ? null : items.length === 0 ? <Empty tab={tab} searching={words.length > 0} /> : (
                         <motion.div variants={listVariants} initial="hidden" animate="show"
-                          className={tab === 'caps' && !(words.length && hits) ? 'grid grid-cols-5 gap-1.5 px-1' : 'flex flex-col gap-px'}>
+                          className={gallery ? 'grid grid-cols-3 gap-1.5 px-1' : 'flex flex-col gap-px'}>
                           {items.map((item, i) => (
                             <motion.div key={item.key} variants={itemVariants} data-idx={i} onMouseEnter={() => hoverItem(i, item)}>
                               {tab === 'clips' && item.type === 'clip' && groupOf(item.clip) !== (i > 0 && items[i - 1]!.type === 'clip' ? groupOf((items[i - 1] as { clip: ClipView }).clip) : null) && (
@@ -949,6 +1001,8 @@ export function Dock(): JSX.Element {
                   </AnimatePresence>
                 </div>
 
+                <div className={sidePreview ? 'w-[47%] min-h-0 pt-2 overflow-y-auto hairline-l' : 'contents'}>
+                {sidePreview && !preview && <p className="h-full grid place-items-center text-center t-footnote text-on-surface-variant">Pasá el mouse para ver la vista previa</p>}
                 <AnimatePresence>
                   {preview && (
                     <Preview key="preview" item={preview}
@@ -959,6 +1013,7 @@ export function Dock(): JSX.Element {
                       onClose={() => setPreviewKey(null)} />
                   )}
                 </AnimatePresence>
+                </div>
               </div>
 
               {/* Pie: avisos o ayuda de teclado */}
@@ -1448,6 +1503,7 @@ function IslandClock(): JSX.Element {
  * mouse quieto encima la abre; con copias nuevas rebota y la mascota festeja.
  */
 function Pill({ shortcut, unseen, bumpKey }: { shortcut: string | null; unseen: number; bumpKey: number }): JSX.Element {
+  const drag = useDockDrag()
   const pill = useAnimationControls()
   const [hover, setHover] = useState(false)
   /** Entró algo copiado: la mascota festeja unos segundos. */
@@ -1484,10 +1540,15 @@ function Pill({ shortcut, unseen, bumpKey }: { shortcut: string | null; unseen: 
         animate={{ opacity: 1, scale: 1, width: hover ? ISLAND_PILL.w + 22 : ISLAND_PILL.w }}
         exit={{ opacity: 1, transition: { duration: 0.05 } }}
         transition={{ type: 'spring', stiffness: 420, damping: 30 }}
-        onPointerEnter={() => { setHover(true); armOpen() }}
-        onPointerMove={() => { if (!openTimer.current) armOpen() }}
+        onPointerEnter={e => { setHover(true); if (!e.buttons) armOpen() }}
+        onPointerDown={e => { stopOpen(); drag.onPointerDown(e) }}
+        onPointerMove={e => {
+          drag.onPointerMove(e)
+          if (!e.buttons && !openTimer.current) armOpen()
+        }}
+        onLostPointerCapture={drag.onLostPointerCapture}
         onPointerLeave={() => { setHover(false); stopOpen() }}
-        onClick={() => { stopOpen(); window.api.send('dock:expand') }}
+        onClick={() => { stopOpen(); if (!drag.moved.current) window.api.send('dock:expand') }}
       >
         <motion.span animate={pill} className="flex items-center gap-2 w-full min-w-0">
           <Mascot bare size={30} className="-my-1 shrink-0" pose={cheer ? 'listo' : 'buscando'} paused={!cheer && !peek && !hover} fallback={

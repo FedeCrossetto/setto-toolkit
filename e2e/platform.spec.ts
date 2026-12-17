@@ -18,11 +18,61 @@ async function ready(page: Page): Promise<void> {
 }
 
 test.describe('Plataforma', () => {
+  test('la vista previa del widget mantiene las miniaturas en su lugar', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'setto-e2e-'))
+    const folder = path.join(dir, 'captures')
+    fs.mkdirSync(folder)
+    const captures = Array.from({ length: 9 }, (_, i) => {
+      const file = '2026-01-01_12-00-00_' + i + '.png'
+      fs.copyFileSync(path.resolve('public/setto-logo.png'), path.join(folder, file))
+      return { id: String(i), title: 'Muestra ' + i, file, createdAt: Date.now() - i, tags: [], ticket: '', note: '', width: 64, height: 64 }
+    })
+    fs.writeFileSync(path.join(folder, 'captures.json'), JSON.stringify(captures))
+    const { app, page } = await launchApp(dir)
+    try {
+      await ready(page)
+      await invoke(page, 'dock:set-enabled', true)
+      const dock = await waitForWindow(app, '#dock')
+      await dock.getByRole('button', { name: 'Abrir Setto' }).waitFor()
+      await dock.evaluate(() => { window.api.send('dock:pin', true); window.api.send('dock:expand') })
+      await dock.getByTitle(/Widget completo/).click()
+      await dock.getByTitle(/^Capturas/).first().click()
+      const tiles = dock.locator('button[title^="Muestra"]')
+      await expect(tiles).toHaveCount(9)
+      await tiles.first().hover()
+      const preview = dock.getByTitle('Cerrar vista previa')
+      await expect(preview).toBeVisible()
+      const next = tiles.nth(1)
+      await next.hover()
+      await expect(next).toBeInViewport()
+      await expect(tiles.first()).toBeInViewport()
+      expect((await next.boundingBox())!.x + (await next.boundingBox())!.width).toBeLessThan((await preview.boundingBox())!.x)
+      await dock.screenshot({ path: 'test-results/gallery.png' })
+      // Playwright's synthetic pointer does not move the OS cursor used by Electron.
+      const grip = dock.getByLabel('Mover barra')
+      const origin = await dock.evaluate(() => window.screenY)
+      await app.evaluate(({ screen }) => { screen.getCursorScreenPoint = () => ({ x: 500, y: 60 }) })
+      await grip.hover()
+      await dock.mouse.down()
+      await app.evaluate(({ screen }) => { screen.getCursorScreenPoint = () => ({ x: 500, y: 130 }) })
+      const box = (await grip.boundingBox())!
+      await dock.mouse.move(box.x + 6, box.y + 80)
+      await dock.mouse.up()
+      await expect.poll(() => dock.evaluate(() => window.screenY)).toBeGreaterThan(origin)
+      await grip.dblclick()
+      await expect.poll(() => dock.evaluate(() => window.screenY)).toBe(origin)
+    } finally {
+      await app.close()
+      cleanupDataDir(dir)
+    }
+  })
+
   test('la barra flotante abre y su pestaña Claves lista una credencial', async () => {
     const { app, page, userDataDir } = await launchApp()
     try {
       await ready(page)
       await invoke(page, 'credentials:save', cred('e2e-dock-1', 'Servidor E2E'))
+      await invoke(page, 'snippets:save', { id: 'sample', title: 'Prueba del widget', tags: ['ejemplo'], language: 'sql', content: 'SELECT 42' })
       await invoke(page, 'dock:set-enabled', true)
       const dock = await waitForWindow(app, '#dock')
       await dock.waitForLoadState('domcontentloaded')
@@ -35,6 +85,19 @@ test.describe('Plataforma', () => {
       await dock.evaluate(() => { window.api.send('dock:pin', true); window.api.send('dock:expand') })
       // Modo mínimo (por defecto): las claves más usadas están a la vista, sin pestañas.
       await expect(dock.getByText('Servidor E2E')).toBeVisible({ timeout: 10_000 })
+      await dock.getByRole('button', { name: 'Snippets', exact: true }).click()
+      await expect(dock.getByText('SELECT 42')).toBeVisible()
+      await dock.getByRole('button', { name: 'Fijar Prueba del widget' }).click()
+      await dock.getByRole('button', { name: 'Favoritos', exact: true }).click()
+      await expect(dock.getByLabel('Vista previa', { exact: true }).getByText('Prueba del widget')).toBeVisible()
+      await dock.keyboard.press('Control+3')
+      await expect(dock.getByRole('button', { name: 'Snippets', exact: true })).toHaveAttribute('aria-pressed', 'true')
+      await page.getByLabel('+ Espacio', { exact: true }).click()
+      await page.getByLabel('Nombre del espacio').fill('Segundo')
+      await page.getByRole('button', { name: 'Guardar', exact: true }).click()
+      await expect(dock.getByText('/ Segundo')).toBeVisible()
+      await dock.getByRole('button', { name: 'Favoritos', exact: true }).click()
+      await expect(dock.getByText('Prueba del widget')).toHaveCount(0)
     } finally {
       await app.close()
       cleanupDataDir(userDataDir)

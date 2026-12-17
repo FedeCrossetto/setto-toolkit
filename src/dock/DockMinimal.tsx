@@ -5,6 +5,9 @@ import { KIND_ICON, KIND_LABEL } from '../core/clip-actions'
 import type { ClipView } from '../core/clip-utils'
 import type { Credential } from '../plugins/credentials/types'
 import { Avatar } from '../plugins/credentials/components/Avatar'
+import { filterEntries, LibraryPreview, LibraryRow, type LibraryEntry, type Scope } from './DockLibrary'
+import { isSensitive, redactSecrets } from '../core/clip-utils'
+import { Code2, Database, FileText, LayoutGrid } from 'lucide-react'
 
 /**
  * Widget en modo mínimo: lo que más se usa a mano y nada más.
@@ -15,9 +18,11 @@ import { Avatar } from '../plugins/credentials/components/Avatar'
  */
 export type MiniCred = Credential & { lastUsedAt?: number }
 type Row = { type: 'clip'; key: string; clip: ClipView } | { type: 'cred'; key: string; cred: MiniCred }
+  | { type: 'library'; key: string; entry: LibraryEntry }
 
 const TOP_KEYS = 6
 const CLIPS_SHOWN = 40
+const scopes: Scope[] = ['Todo', 'SQL', 'Snippets', 'Favoritos']
 
 function ago(ts: number): string {
   const s = Math.max(0, Math.round((Date.now() - ts) / 1000))
@@ -30,10 +35,14 @@ function ago(ts: number): string {
 }
 
 export function DockMinimal({
+  spaceId, library, openModule,
   clips, topCreds, allCreds, locked, doneKey, doneLabel, flash, onCopyClip, onPasteClip, onCopyPassword, onCopyUser, onOpenCredential,
   video, onPasteVideo, onOpenVideos, onDismissVideo, onClose,
 }: {
   clips: ClipView[]
+  spaceId: string
+  library: LibraryEntry[]
+  openModule: (pluginId: string) => void
   topCreds: MiniCred[]
   allCreds: MiniCred[]
   locked: boolean
@@ -54,6 +63,20 @@ export function DockMinimal({
   onClose: () => void
 }): JSX.Element {
   const [q, setQ] = useState('')
+  const [scope, setScope] = useState<Scope>('Todo')
+  const pinKey = 'dock:pins:' + spaceId
+  const [pins, setPins] = useState<string[]>(() => {
+    try {
+      const ids: unknown = JSON.parse(localStorage.getItem(pinKey) ?? '[]')
+      return Array.isArray(ids) ? ids.filter(id => typeof id === 'string') : []
+    } catch { return [] }
+  })
+  const [pinError, setPinError] = useState(false)
+  const toggle = (id: string): void => {
+    const next = pins.includes(id) ? pins.filter(p => p !== id) : [...pins, id]
+    try { localStorage.setItem(pinKey, JSON.stringify(next)); setPins(next); setPinError(false) }
+    catch { setPinError(true) }
+  }
   const [active, setActive] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
@@ -63,24 +86,29 @@ export function DockMinimal({
 
   // Buscando: claves que coinciden y después lo copiado. Sin buscar: sólo lo copiado (las claves van arriba).
   const rows = useMemo((): Row[] => {
+    const entries: Row[] = filterEntries(library, scope, q, pins).map(entry => ({ type: 'library', key: entry.key, entry }))
+    if (scope !== 'Todo') return entries
     const clipRows: Row[] = clips
       .filter((c) => !words.length || (!c.sensitive && match(`${c.text} ${c.app ?? ''} ${KIND_LABEL[c.kind]}`)))
       .slice(0, CLIPS_SHOWN)
       .map((c) => ({ type: 'clip', key: `c:${c.id}`, clip: c }))
-    if (!words.length) return clipRows
+    if (!words.length) return [...clipRows.slice(0, 1), ...entries.slice(0, 4), ...clipRows.slice(1)]
     const credRows: Row[] = allCreds
       .filter((c) => match(`${c.nombre} ${c.usuario} ${c.url ?? ''}`))
       .slice(0, 8)
       .map((c) => ({ type: 'cred', key: `k:${c.id}`, cred: c }))
-    return [...credRows, ...clipRows]
-  }, [clips, allCreds, q]) // eslint-disable-line react-hooks/exhaustive-deps
+    return [...credRows, ...entries.slice(0, 12), ...clipRows]
+  }, [clips, allCreds, q, scope, pins, library]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const safe = Math.min(active, Math.max(0, rows.length - 1))
-  useEffect(() => { setActive(0) }, [q])
+  const selected = rows[safe]
+  const preview = selected?.type === 'library' ? selected.entry : null
+  useEffect(() => { setActive(0) }, [q, scope])
   useEffect(() => { listRef.current?.querySelector<HTMLElement>(`[data-idx="${safe}"]`)?.scrollIntoView({ block: 'nearest' }) }, [safe])
 
   const run = (r: Row | undefined, how: 'copy' | 'paste'): void => {
     if (!r) return
+    if (r.type === 'library') { r.entry.open(); return }
     if (r.type === 'clip') (how === 'paste' ? onPasteClip : onCopyClip)(r.clip.id, r.key)
     else onCopyPassword(r.cred, r.key)
   }
@@ -89,13 +117,26 @@ export function DockMinimal({
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       const inInput = document.activeElement === inputRef.current
+      if (e.isComposing) return
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && /^[1-4]$/.test(e.key)) {
+        e.preventDefault()
+        setScope(scopes[Number(e.key) - 1]!)
+        inputRef.current?.focus()
+        return
+      }
       if (e.key === 'Escape') { e.preventDefault(); if (q) setQ(''); else onClose(); return }
+      if (!inInput && e.target instanceof HTMLElement && e.target.closest('button')) return
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault()
         setActive((i) => Math.max(0, Math.min(rows.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1))))
         return
       }
-      if (e.key === 'Enter') { e.preventDefault(); run(rows[safe], 'paste'); return }
+      if (e.key === 'Enter') {
+        e.preventDefault()
+        if (preview && e.shiftKey) preview.view()
+        else run(rows[safe], 'paste')
+        return
+      }
       if (!inInput && !e.ctrlKey && !e.altKey && !e.metaKey && e.key.length === 1) {
         e.preventDefault()
         setQ((v) => v + e.key)
@@ -110,11 +151,11 @@ export function DockMinimal({
   const section = 'px-1 pb-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-on-surface-variant/80'
 
   return (
-    <div className="relative flex-1 min-h-0 flex flex-col mx-2 mb-2 rounded-(--r-lg) overflow-hidden app-panel bg-background">
+    <div className="dock-mini relative flex-1 min-h-0 flex flex-col mx-2 mb-2 rounded-(--r-lg) overflow-hidden app-panel bg-background">
       {/* Buscador */}
       <div className="relative px-3 pt-3 pb-2 shrink-0">
         <Search size={15} className="absolute left-[25px] top-[27px] -translate-y-1/2 text-on-surface-variant pointer-events-none" />
-        <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar en copiado y claves…"
+        <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder={scope === 'Todo' ? 'Buscar en copiado, claves, SQL y snippets…' : 'Buscar en ' + scope}
           onFocus={() => window.api.send('dock:want-focus')}
           className="w-full h-10 pl-[38px] pr-8 rounded-(--r-md) bg-on-surface/[0.04] border border-hairline-strong focus:bg-surface focus:border-primary/40 focus:shadow-[0_0_0_3px_rgb(var(--c-primary)/0.12)] outline-hidden text-[13.5px] text-on-surface placeholder:text-on-surface-variant/70 transition-[background-color,border-color,box-shadow]" />
         {q && (
@@ -125,8 +166,16 @@ export function DockMinimal({
         )}
       </div>
 
-      {/* Video recién copiado: avisar que está en el portapapeles y ofrecer pegarlo */}
-      {video && !words.length && (
+      <div className="dock-sources flex items-center gap-1 px-3 pb-2 shrink-0 overflow-x-auto">
+        {scopes.map((s,i) =>
+          <button key={s} aria-pressed={scope === s} title={s + ' · Ctrl+' + (i + 1)} className="ui-btn ui-btn-sm ui-btn-ghost"
+            onClick={() => { setScope(s); inputRef.current?.focus() }}>{s}</button>)}
+        <span className="flex-1" />
+        {([['dashboard','Inicio',LayoutGrid],['sql-runner','SQL',Database],['file-editor','Editor',FileText],['snippets','Snippets',Code2]] as const)
+          .map(([id,label,Icon]) => <button key={id} className="ui-btn ui-btn-ghost ui-btn-icon" title={'Abrir ' + label}
+            aria-label={'Abrir ' + label} onClick={() => openModule(id)}><Icon size={15} /><span>{label}</span></button>)}
+      </div>
+      {video && !words.length && scope === 'Todo' && (
         <div className="mx-3 mb-2 flex items-center gap-2.5 rounded-(--r-md) bg-primary/[0.08] ring-1 ring-primary/20 px-2.5 py-2 shrink-0">
           <span className="grid place-items-center w-8 h-8 rounded-(--r-sm) bg-primary/15 text-primary shrink-0"><Video size={16} /></span>
           <span className="flex-1 min-w-0">
@@ -139,18 +188,22 @@ export function DockMinimal({
         </div>
       )}
 
-      <div className="flex-1 min-h-0 flex">
+      <div className="dock-content flex-1 min-h-0 flex">
       <div ref={listRef} className="flex-1 min-w-0 overflow-y-auto px-2 pb-2">
         {/* Copiado (y, buscando, las claves que coinciden) */}
-        {!words.length && <div className={`${section} px-2`}>Copiado</div>}
+        <div className={`${section} px-2`}>{scope === 'Todo' ? words.length ? 'Resultados' : 'Recientes y fijados' : scope === 'SQL' ? 'Consultas favoritas' : scope} · {rows.length}</div>
         {rows.length === 0 ? (
-          <p className="px-3 py-8 text-center text-[12.5px] text-on-surface-variant">{words.length ? 'Nada coincide.' : 'Lo que copies con Ctrl+C aparece acá.'}</p>
+          <p className="px-3 py-8 text-center text-[12.5px] text-on-surface-variant">{words.length ? 'Nada coincide.' :
+            scope === 'Favoritos' ? 'Usá la estrella en SQL o Snippets para fijarlos en este espacio.' :
+            scope === 'SQL' ? 'Guardá una consulta favorita en SQL.' : scope === 'Snippets' ? 'Creá tu primer snippet en Setto.' : 'Lo que copies con Ctrl+C aparece acá.'}</p>
         ) : (
           <div className="flex flex-col gap-px">
             {rows.map((r, i) => {
               const done = doneKey === r.key
               const on = i === safe
               const base = `group flex items-center gap-2.5 px-2 h-10 rounded-(--r-sm) cursor-pointer transition-colors ${on ? 'bg-on-surface/[0.07]' : 'hover:bg-on-surface/[0.04]'}`
+              if (r.type === 'library') return <LibraryRow key={r.key} entry={r.entry} selected={on} index={i}
+                done={done} select={() => setActive(i)} pinned={pins.includes(r.key)} toggle={() => toggle(r.key)} />
               if (r.type === 'cred') {
                 const c = r.cred
                 return (
@@ -196,8 +249,9 @@ export function DockMinimal({
           </div>
         )}
       </div>
+      {scope !== 'Todo' && preview && <LibraryPreview entry={preview} done={doneKey === preview.key} />}
       {/* Claves: accesos fijos, en su columna (sólo sin buscar) */}
-      {!words.length && keys.length > 0 && (
+      {scope === 'Todo' && !words.length && keys.length > 0 && (
         <section className="w-[300px] shrink-0 overflow-y-auto hairline-l px-2.5 pt-1 pb-3">
           <div className={`${section} flex items-center gap-1.5`}>
             Claves {locked && <Lock size={11} className="text-warning" />}
@@ -232,11 +286,12 @@ export function DockMinimal({
       )}
       </div>
 
-      {/* Pie: aviso o ayuda corta */}
+      {scope === 'Todo' && preview && <pre className="hairline-t px-4 py-2 text-xs text-on-surface-variant bg-on-surface/3 max-h-20 overflow-auto shrink-0">{isSensitive(preview.body) ? 'Vista previa oculta' : redactSecrets(preview.body.slice(0, 1200))}</pre>}
       <div className="px-3.5 h-9 flex items-center gap-1.5 text-[11.5px] text-on-surface-variant shrink-0 hairline-t">
-        {flash
+        {pinError ? 'No se pudo guardar el favorito.' : flash
           ? <><Check size={12} className="text-primary shrink-0" /><span className="truncate text-on-surface font-medium">{flash}</span></>
-          : <span className="truncate">Clic copia · doble clic o <kbd className="kbd-chip">Enter</kbd> pega</span>}
+          : <span className="truncate">{preview ? '↑ ↓ Elegir   ·   Enter ' + preview.action + (preview.action === 'Copiar' ? '   ·   Shift+Enter Abrir' : '') : selected?.type === 'cred' ? 'Enter · Copiar contraseña' : 'Clic copia · doble clic o Enter pega'}</span>}
+        <span className="ml-auto shrink-0">Ctrl + 1–4 · Secciones</span>
       </div>
     </div>
   )
