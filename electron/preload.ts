@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, webFrame } from 'electron'
+import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 
 /** Channels the renderer may invoke (request → main) */
 const INVOKE_CHANNELS = new Set([
@@ -11,6 +11,7 @@ const INVOKE_CHANNELS = new Set([
   'repo-search:github-repos',
   'repo-search:gitlab-oauth-start', 'repo-search:gitlab-oauth-poll',
   'repo-search:oauth-configured',
+  'editor:list-dir', 'editor:list-files', 'editor:search', 'editor:git-head',
   'editor:read-dir', 'editor:open-folder-dialog', 'editor:open-dialog',
   'editor:read-file', 'editor:read-image', 'editor:write-file', 'editor:save-dialog',
   'editor:watch-start', 'editor:watch-stop', 'editor:reveal',
@@ -58,7 +59,7 @@ const INVOKE_CHANNELS = new Set([
   'gastos:import-file-open',
   'queries:load', 'queries:save', 'queries:delete',
   'updater:download', 'updater:check',
-  'notes:list', 'notes:read', 'notes:write', 'notes:delete', 'notes:set-pinned',
+  'notes:list', 'notes:search', 'notes:read', 'notes:write', 'notes:delete', 'notes:set-pinned',
   'notes:today', 'notes:get-dir', 'notes:choose-dir', 'notes:reveal',
   'tickets:list', 'tickets:get', 'tickets:pin', 'tickets:add', 'tickets:forget', 'tickets:set-title', 'tickets:export',
   'app:notify', 'app:mica', 'app:set-mica',
@@ -161,6 +162,8 @@ const api = {
    * a component uses rem or hardcoded px. */
   setZoomFactor: (factor: number): void => { webFrame.setZoomFactor(factor) },
   getZoomFactor: (): number => webFrame.getZoomFactor(),
+  /** Ruta de un archivo soltado en la ventana. */
+  pathForFile: (file: File): string => webUtils.getPathForFile(file),
   invoke: <T = unknown>(channel: string, ...args: unknown[]): Promise<T> => {
     if (!INVOKE_CHANNELS.has(channel)) throw new Error(`IPC invoke blocked: unknown channel "${channel}"`)
     // Fuera del rol: promesa rechazada (no una excepción) para que un `.catch` de la ventana chica lo absorba.

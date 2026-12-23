@@ -10,15 +10,20 @@ export const MAX_QUERY_LENGTH = 500
 /** Patrones con cuantificadores anidados como (a+)+ — los mismos que rechaza find-in-files. */
 const DANGEROUS_PATTERN = /(\(.*[+*]\).*[+*]|\[[^\]]*\][+*][+*]|\{.*[+*]\}.*[+*])/
 
-export function buildMatcher(query: string, useRegex: boolean): RegExp {
+export interface MatchOptions { matchCase?: boolean; wholeWord?: boolean }
+
+export function buildMatcher(query: string, useRegex: boolean, o: MatchOptions = {}): RegExp {
+  const flags = o.matchCase ? 'gu' : 'giu'
+  // Palabra entera con letras acentuadas incluidas (\b sólo conoce a-z).
+  const wrap = (src: string): string => (o.wholeWord ? `(?<![\\p{L}\\p{N}_])(?:${src})(?![\\p{L}\\p{N}_])` : src)
   if (!query || typeof query !== 'string') throw new Error('Búsqueda vacía')
   if (query.length > MAX_QUERY_LENGTH) throw new Error('Búsqueda demasiado larga')
-  if (!useRegex) return new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi')
+  if (!useRegex) return new RegExp(wrap(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), flags)
   if (DANGEROUS_PATTERN.test(query)) {
     throw new Error('Regex peligroso: los cuantificadores anidados como (a+)+ pueden causar cuelgues')
   }
   let re: RegExp
-  try { re = new RegExp(query, 'gi') } catch (e) { throw new Error(`Regex inválida: ${(e as Error).message}`) }
+  try { re = new RegExp(wrap(query), o.wholeWord ? flags : flags.replace('u', '')) } catch (e) { throw new Error(`Regex inválida: ${(e as Error).message}`) }
   if (re.test('')) throw new Error('La expresión coincide con texto vacío: no se puede usar para reemplazar')
   re.lastIndex = 0
   return re

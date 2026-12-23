@@ -21,7 +21,7 @@ export default tseslint.config(
 
   // ── Renderer (src/) ────────────────────────────────────────────────────
   {
-    files: ['src/**/*.{ts,tsx}'],
+    files: ['src/**/*.{ts,tsx}', 'src-v2/**/*.{ts,tsx}'],
     plugins: {
       'react-hooks': reactHooks,
       'react-refresh': reactRefresh,

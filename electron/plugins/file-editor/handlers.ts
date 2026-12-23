@@ -17,6 +17,7 @@ import { addAuthorizedRoot, assertInAuthorizedRoot, validatePath, validateRootDi
 import { decodeFile, decodeBytes, detectEncoding, encodeFile, encodeText, isEolKind, isFileEncoding, looksBinary } from './encoding'
 import { addSnapshot, listSnapshots, readSnapshot, lineDelta } from './history'
 import { buildMatcher, replaceInText } from './replace'
+import { registerWorkspace } from './workspace'
 
 /** EOL used when a file has no line breaks yet (the renderer applies its own pref for new buffers). */
 const PLATFORM_EOL: EolKind = process.platform === 'win32' ? 'crlf' : 'lf'
@@ -148,6 +149,7 @@ export const handlers: PluginHandlers = {
 
   register(ipcMain: IpcMain, services: CoreServices): void {
     const { settings } = services
+    registerWorkspace(ipcMain)
 
     // ── Directory reader ───────────────────────────────────────────────────
 
@@ -485,7 +487,7 @@ export const handlers: PluginHandlers = {
       const MAX_FILE_SIZE = 5 * 1024 * 1024
       const useRegex = !!req.useRegex
       const replacement = typeof req.replacement === 'string' ? req.replacement : ''
-      const matcher = buildMatcher(req.query, useRegex)
+      const matcher = buildMatcher(req.query, useRegex, req)
       const dryRun = req.dryRun !== false
       if (!dryRun) assertInAuthorizedRoot(root)
       const only = Array.isArray(req.paths) ? new Set(req.paths.map((p) => path.resolve(String(p)))) : null

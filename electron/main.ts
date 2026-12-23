@@ -207,6 +207,10 @@ function resolveWindowIconPath(): string {
   return path.join(__dirname, '../renderer/icon.ico')
 }
 
+/** Interfaz de la ventana principal. SETTO_UI=v1 abre directo la clásica (la usan los e2e viejos). */
+const CLASSIC_UI = process.env['SETTO_UI'] === 'v1'
+const MAIN_PAGE = CLASSIC_UI ? 'index.html' : 'v2.html'
+
 const iconPath = resolveWindowIconPath()
 
 function getWindowIcon(): Electron.NativeImage | string {
@@ -342,9 +346,9 @@ function createWindow(): void {
   }, 25_000)
 
   if (process.env['ELECTRON_RENDERER_URL']) {
-    mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
+    mainWindow.loadURL(`${process.env['ELECTRON_RENDERER_URL']}/${MAIN_PAGE}`)
   } else {
-    mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'))
+    mainWindow.loadFile(path.join(__dirname, '../renderer', MAIN_PAGE))
   }
 }
 
@@ -375,7 +379,7 @@ app.on('child-process-gone', (_e, details) => {
 app.whenReady().then(() => {
   if (!gotLock) return   // segunda instancia: ya le pasó el argv a la primera y se está cerrando
   // Ventanita "Abriendo Setto…" lo antes posible: se cierra cuando la principal está lista.
-  showStartupSplash(getWindowIcon())
+  showStartupSplash(getWindowIcon(), CLASSIC_UI)
 
   // ── Content Security Policy ─────────────────────────────────────────────
   // Applied to every response including local file:// loads.
@@ -511,11 +515,12 @@ app.whenReady().then(() => {
 
   // Notificaciones nativas + selector global de snippets (Ctrl+Alt+V)
   registerNotifications(ipcMain, liveWindow, getWindowIcon())
-  registerSnippetPicker(ipcMain, getWindowIcon())
+  // El selector de snippets sólo existe con el diseño anterior.
+  if (CLASSIC_UI) registerSnippetPicker(ipcMain, getWindowIcon())
   registerClipboardHistory(ipcMain, () => settings.get('app.clipboard_history') !== '0')
   registerClipboardActions(ipcMain)
   // Barra flotante a la derecha (Ajustes → Escritorio)
-  registerDock(ipcMain, settings, getWindowIcon(), liveWindow)
+  registerDock(ipcMain, settings, getWindowIcon(), liveWindow, CLASSIC_UI)
   registerBackup(ipcMain, db)
   registerRemoteImage(ipcMain, (url, init) => net.fetch(url, init))
 

@@ -1,6 +1,6 @@
 {
   "extends": "@electron-toolkit/tsconfig/tsconfig.web.json",
-  "include": ["src/**/*"],
+  "include": ["src/**/*", "src-v2/**/*"],
   "compilerOptions": {
     "composite": true,
     "jsx": "react-jsx",

@@ -43,7 +43,7 @@ function html(icon: string, dark: boolean): string {
 }
 
 /** Mostrar ya (llamar al principio de app.whenReady). */
-export function showStartupSplash(icon: Electron.NativeImage | string): void {
+export function showStartupSplash(icon: Electron.NativeImage | string, withLogo = true): void {
   if (splash) return
   splash = new BrowserWindow({
     ...SIZE,
@@ -66,7 +66,7 @@ export function showStartupSplash(icon: Electron.NativeImage | string): void {
   })
   splash.once('ready-to-show', () => { shownAt = Date.now(); splash?.show() })
   splash.on('closed', () => { splash = null })
-  void splash.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html(iconDataUrl(), nativeTheme.shouldUseDarkColors))}`)
+  void splash.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html(withLogo ? iconDataUrl() : '', nativeTheme.shouldUseDarkColors))}`)
 }
 
 /** Cerrar cuando la ventana principal se muestra (sin parpadeo si apenas apareció). */

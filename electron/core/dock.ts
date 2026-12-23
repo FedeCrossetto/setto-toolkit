@@ -23,21 +23,29 @@ import { logger } from './logger'
  * - No roba el foco (ventana no "focusable"): un clic pega directo en la app que
  *   estabas usando. Sólo al escribir en su buscador se vuelve focusable.
  * - Se oculta sola si la app de adelante está en pantalla completa (juegos, videos).
- * - Mismo renderer, ruta `#dock` (ver src/main.tsx y src/dock/Dock.tsx).
+ * - Dos diseños con el mismo motor: el widget de la v2 (`v2.html#widget`, src-v2/widget)
+ *   y la isla clásica (`index.html#dock`, src/dock). Sus medidas están en `CLASSIC` y `V2`.
  */
 
 const SETTING = 'app.dock'
 const SHORTCUTS = ['CommandOrControl+Alt+D', 'CommandOrControl+Alt+J']
 /**
- * Ventana plegada: la pastilla visible (ISLAND_PILL en el renderer) más aire para que
- * se ensanche al pasar el mouse y para la sombra. Chica a propósito: lo transparente
- * de la ventana igual tapa los clics de la app de abajo.
+ * `pill`: ventana plegada, lo visible más aire para la sombra. Chica a propósito: lo
+ * transparente de la ventana igual tapa los clics de la app de abajo. `bump`: su ancho
+ * mientras avisa que se copió algo. `width`/`height`: panel visible, y `pad` el aire
+ * transparente alrededor (el renderer lo recibe en `dock:state`).
  */
-const PILL_WINDOW = { width: 220, height: 46 }
-/** Panel visible y el aire transparente alrededor (arriba nada: va pegado al borde). El renderer lo recibe en `dock:state`. */
-const PANEL_WIDTH = 760
-const PANEL_MAX_HEIGHT = 420
-const PAD = { top: 0, bottom: 34, edge: 26, outer: 26 }
+const CLASSIC = {
+  page: 'index.html', hash: 'dock', positionKey: 'dock.position',
+  pill: { width: 220, height: 46 }, bump: 220, width: 760, height: 420, pad: { top: 0, bottom: 34, edge: 26, outer: 26 },
+}
+const V2: typeof CLASSIC = {
+  page: 'v2.html', hash: 'widget', positionKey: 'widget.position',
+  pill: { width: 56, height: 54 }, bump: 156, width: 372, height: 440, pad: { top: 8, bottom: 34, edge: 26, outer: 26 },
+}
+let ui = CLASSIC
+/** Lo que tarda el aviso de copiado, con su salida (BUMP_MS en src-v2/widget/Widget.tsx). */
+const BUMP_WINDOW_MS = 2200
 /**
  * Al plegar, el renderer anima la salida del panel (300 ms) antes de achicar la ventana.
  * Con margen: si achicamos antes de que termine (cuadros perdidos), el panel se corta de golpe.
@@ -92,14 +100,14 @@ function followCursorDisplay(): boolean {
   }
 }
 
-const POSITION_KEY = 'dock.position'
 let position = { x: 0.5, y: 0 }
 let drag: { dx: number; dy: number } | null = null
+let bumpTimer: ReturnType<typeof setTimeout> | null = null
 
 function boundsFor(isExpanded: boolean): Electron.Rectangle {
   const a = area()
-  const width = isExpanded ? Math.min(PANEL_WIDTH + PAD.edge + PAD.outer, a.width) : PILL_WINDOW.width
-  const height = isExpanded ? Math.min(a.height, PANEL_MAX_HEIGHT + PAD.bottom) : PILL_WINDOW.height
+  const width = isExpanded ? Math.min(ui.width + ui.pad.edge + ui.pad.outer, a.width) : bumpTimer ? ui.bump : ui.pill.width
+  const height = isExpanded ? Math.min(a.height, ui.pad.top + ui.height + ui.pad.bottom) : ui.pill.height
   const x = Math.round(a.x + Math.max(0, Math.min(a.width - width, a.width * position.x - width / 2)))
   const y = Math.round(a.y + Math.max(0, Math.min(a.height - height, a.height * position.y)))
   return { x, y, width, height }
@@ -112,7 +120,7 @@ function boundsFor(isExpanded: boolean): Electron.Rectangle {
 let lastExternal: { app: string; title: string } | null = null
 const isOwnApp = (app: string): boolean => /^(setto|electron)$/i.test(app)
 
-const state = (): Record<string, unknown> => ({ expanded, pinned, shortcut, side: 'top', pad: PAD, context: lastExternal, tab: requestedTab })
+const state = (): Record<string, unknown> => ({ expanded, pinned, shortcut, side: 'top', pad: ui.pad, context: lastExternal, tab: requestedTab })
 
 function send(): void {
   if (!dock || dock.isDestroyed()) return
@@ -136,7 +144,7 @@ function watchCursor(): void {
     const p = screen.getCursorScreenPoint()
     const b = dock.getBounds()
     // Sin el aire de la sombra de abajo: ahí el mouse ya está "afuera".
-    const isIn = p.x >= b.x + PAD.edge - 4 && p.x <= b.x + b.width - PAD.outer + 4 && p.y >= b.y - 4 && p.y <= b.y + b.height - PAD.bottom + 6
+    const isIn = p.x >= b.x + ui.pad.edge - 4 && p.x <= b.x + b.width - ui.pad.outer + 4 && p.y >= b.y - 4 && p.y <= b.y + b.height - ui.pad.bottom + 6
     if (isIn) { inside = true; outSince = 0; return }
     if (openedByKey && !inside) return
     if (!outSince) outSince = Date.now()
@@ -194,12 +202,12 @@ function reveal(): void {
 function load(win: BrowserWindow): void {
   const { url, file } = rendererUrl()
   if (url) void win.loadURL(url).catch(() => undefined)
-  else void win.loadFile(file!, { hash: 'dock' }).catch(() => undefined)
+  else void win.loadFile(file!, { hash: ui.hash }).catch(() => undefined)
 }
 
 function rendererUrl(): { url?: string; file?: string } {
   const dev = process.env['ELECTRON_RENDERER_URL']
-  return dev ? { url: `${dev}#dock` } : { file: path.join(__dirname, '../renderer/index.html') }
+  return dev ? { url: `${dev}/${ui.page}#${ui.hash}` } : { file: path.join(__dirname, '../renderer', ui.page) }
 }
 
 function create(icon: NativeImage | string): void {
@@ -264,6 +272,8 @@ function destroy(): void {
   poller = null
   if (shrinkTimer) clearTimeout(shrinkTimer)
   shrinkTimer = null
+  if (bumpTimer) clearTimeout(bumpTimer)
+  bumpTimer = null
   stopCursorWatch()
   if (dock && !dock.isDestroyed()) dock.destroy()
   dock = null
@@ -273,7 +283,8 @@ function destroy(): void {
 
 /** Pantalla completa adelante (juego, video, presentación) → esconder la barra. */
 function startFullscreenWatch(): void {
-  if (poller || process.platform !== 'win32') return
+  // En los e2e no: escondería la barra según lo que tenga abierto quien los corre.
+  if (poller || process.platform !== 'win32' || process.env['SETTO_E2E'] === '1') return
   poller = setInterval(() => {
     if (!dock || dock.isDestroyed()) return
     void foregroundWindow().then((fg) => {
@@ -314,9 +325,24 @@ function registerShortcut(icon: NativeImage | string, settings: SettingsService)
   }
 }
 
-export function registerDock(ipcMain: IpcMain, settings: SettingsService, icon: NativeImage | string, getMainWindow: () => BrowserWindow | null): void {
+/** Avisar en la barra plegada que se copió algo; si el diseño lo necesita, la ventana se ensancha mientras tanto. */
+function bump(kind: string): void {
+  if (!dock || dock.isDestroyed() || expanded || hiddenForFullscreen || drag) return
+  if (ui.bump !== ui.pill.width) {
+    if (bumpTimer) clearTimeout(bumpTimer)
+    bumpTimer = setTimeout(() => {
+      bumpTimer = null
+      if (dock && !dock.isDestroyed() && !expanded && !drag && !shrinkTimer) dock.setBounds(boundsFor(false))
+    }, BUMP_WINDOW_MS)
+    if (!shrinkTimer) dock.setBounds(boundsFor(false))
+  }
+  dock.webContents.send('dock:bump', { kind })
+}
+
+export function registerDock(ipcMain: IpcMain, settings: SettingsService, icon: NativeImage | string, getMainWindow: () => BrowserWindow | null, classic: boolean): void {
   getMain = getMainWindow
-  const saved = settings.getJSON<typeof position>(POSITION_KEY)
+  ui = classic ? CLASSIC : V2
+  const saved = settings.getJSON<typeof position>(ui.positionKey)
   if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) position = saved
   ipcMain.on('dock:move', (event, phase: unknown) => {
     if (!dock || dock.isDestroyed() || event.sender !== dock.webContents) return
@@ -324,7 +350,7 @@ export function registerDock(ipcMain: IpcMain, settings: SettingsService, icon: 
       drag = null
       position = { x: 0.5, y: 0 }
       dock.setBounds(boundsFor(expanded))
-      settings.delete(POSITION_KEY)
+      settings.delete(ui.positionKey)
       return
     }
     const p = screen.getCursorScreenPoint()
@@ -341,7 +367,9 @@ export function registerDock(ipcMain: IpcMain, settings: SettingsService, icon: 
       dock.setPosition(x, y)
     } else if (drag && phase === 'end') {
       drag = null
-      settings.setJSON(POSITION_KEY, position)
+      settings.setJSON(ui.positionKey, position)
+      // Si mientras tanto venció un aviso de copiado, la ventana quedó ancha.
+      if (!expanded && !bumpTimer && b.width !== ui.pill.width) dock.setBounds(boundsFor(false))
     }
   })
   registerShortcut(icon, settings)
@@ -420,13 +448,13 @@ export function registerDock(ipcMain: IpcMain, settings: SettingsService, icon: 
     void saveCopiedVideo(f.path).then((r) => {
       if (dock && !dock.isDestroyed()) dock.webContents.send('dock:video', r ?? { ...f, saved: false })
     })
-    if (dock && !dock.isDestroyed() && !expanded && !hiddenForFullscreen) dock.webContents.send('dock:bump', { kind: 'video' })
+    bump('video')
   })
   onClipAdded((kind) => {
-    if (dock && !dock.isDestroyed() && !expanded && !hiddenForFullscreen) dock.webContents.send('dock:bump', { kind })
+    bump(kind)
   })
   onCaptureAdded(() => {
-    if (dock && !dock.isDestroyed() && !expanded && !hiddenForFullscreen) dock.webContents.send('dock:bump', { kind: 'image' })
+    bump('image')
   })
 
   app.on('will-quit', () => {

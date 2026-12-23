@@ -11,7 +11,7 @@ export async function launchApp(userDataDir?: string, opts: { keepOnboarding?: b
   const dataDir = userDataDir ?? fs.mkdtempSync(path.join(os.tmpdir(), 'setto-e2e-'))
   const app = await electron.launch({
     args: [path.join(__dirname, '../out/main/main.js'), `--user-data-dir=${dataDir}`],
-    env: { ...process.env, NODE_ENV: 'production', SETTO_E2E: '1', ...opts.env },
+    env: { ...process.env, NODE_ENV: 'production', SETTO_E2E: '1', SETTO_UI: 'v1', ...opts.env },
   })
   // La primera ventana es la de carga ("Abriendo Setto…", data: URL) y se cierra sola: esperar la
   // principal por su URL (index.html sin #). Antes se tomaba la primera que no fuera data:, pero

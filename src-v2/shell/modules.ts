@@ -1,0 +1,11 @@
+import { ClipboardText, Code, Database, House, Key, Notebook, type Icon } from '@phosphor-icons/react'
+import type { ModuleId } from '../lib/nav'
+
+export const MODULES: { id: ModuleId; label: string; icon: Icon }[] = [
+  { id: 'home', label: 'Inicio', icon: House },
+  { id: 'editor', label: 'Editor', icon: Code },
+  { id: 'clipboard', label: 'Portapapeles', icon: ClipboardText },
+  { id: 'passwords', label: 'Claves', icon: Key },
+  { id: 'sql', label: 'Consultas SQL', icon: Database },
+  { id: 'notes', label: 'Notas', icon: Notebook },
+]

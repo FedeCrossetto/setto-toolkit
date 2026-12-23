@@ -171,3 +171,14 @@ Use `src/plugins/_template/` as the starting point for new plugins.
 - No sycophantic openers or closing fluff.
 - Keep solutions simple and direct.
 - User instructions always override this file.
+
+## Interfaz v2 (`src-v2/`)
+- La ventana principal carga `v2.html`. `SETTO_UI=v1` abre directo la clásica (`index.html`, la usan los e2e). La v2 no abre ninguna ventana del diseño anterior (isla, selector de snippets, mascota).
+- Todo lo visual es nuevo: tokens y clases en `src-v2/styles.css`, componentes en `src-v2/ui`. De `src/` sólo se importan tipos y lógica pura, nunca componentes.
+- Animaciones: entrada con `.rise` + `at(i)` (CSS); framer-motion sólo en modales, avisos y la pastilla activa.
+- Sumar un módulo: `src-v2/modules/<x>`, `ModuleId` (`lib/nav.ts`), `VIEWS` (`App.tsx`) y `MODULES` (`shell/modules.ts`).
+- Widget: `src-v2/widget/Widget.tsx` (`v2.html#widget`). La ventana, el atajo y el pegado están en `electron/core/dock.ts`, que comparte con la isla clásica (medidas en `CLASSIC` y `V2`).
+- Notas: `src-v2/modules/notes`. El texto en edición vive en un ref, no en React; se guarda solo.
+- Editor: `src-v2/modules/editor`. `docs.ts` tiene los archivos abiertos (un `EditorState` por archivo), guardar, cambios por fuera, sesión y pestañas. Un archivo que cambió en el disco nunca se pisa solo. Comparar: `CompareView.tsx`, con la lógica pura en `src/plugins/file-editor/compare.ts`. Carpetas y búsqueda: `electron/plugins/file-editor/workspace.ts`.
+- Sonidos: `src-v2/lib/sound.ts` (Web Audio, sin archivos). Clic en botones (`clickSounds`), pop en diálogos y campanita en los avisos (`ui/toast.tsx`); lo automático no suena.
+- El color es sólo para lo que pide atención. Nada de violeta, mascotas ni logos de la clásica.

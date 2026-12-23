@@ -71,7 +71,8 @@ export default defineConfig(({ mode }) => {
     base: './',
     build: {
       rollupOptions: {
-        input: path.resolve(__dirname, 'index.html'),
+        // v2.html = ventana principal; index.html = versión clásica, barra flotante y selector.
+        input: { index: path.resolve(__dirname, 'index.html'), v2: path.resolve(__dirname, 'v2.html') },
         output: {
           manualChunks(id: string): string | undefined {
             // Separate heavy vendor libs so each is independently cached and

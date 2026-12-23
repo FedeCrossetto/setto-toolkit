@@ -160,6 +160,8 @@ export interface ReplaceInFilesRequest {
   query: string
   replacement: string
   useRegex: boolean
+  matchCase?: boolean
+  wholeWord?: boolean
   /** Si se indica, solo se tocan estos archivos (los tildados en la vista previa) */
   paths?: string[]
   /** true → no escribe, solo devuelve la vista previa */

@@ -4,6 +4,7 @@ import path from 'path'
 import type { IpcMain } from 'electron'
 import type { PluginHandlers, CoreServices } from '../../core/types'
 import type { NoteMeta, NoteContent } from '../../../src/plugins/notes/types'
+import { foldText } from '../../../src/plugins/captures/clip-search'
 import { registerHandler } from '../../core/ipc-handler'
 import {
   assertNoteId, dateStamp, extractPreview, extractTitle, isValidNoteId, sortNotes, uniqueNoteFilename, extractLinks, extractTags,
@@ -96,6 +97,20 @@ export const handlers: PluginHandlers = {
         } catch { /* unreadable file — skip */ }
       }
       return sortNotes(metas)
+    })
+
+    /** Ids de las notas que tienen todas las palabras buscadas, en cualquier parte del texto. */
+    registerHandler(ipcMain, 'notes:search', (_e, query: string): string[] => {
+      const words = foldText(String(query ?? '').slice(0, 200)).split(/\s+/).filter(Boolean)
+      const dir = getDir()
+      return listIds(dir).filter((id) => {
+        try {
+          const full = path.join(dir, id)
+          if (fs.statSync(full).size > MAX_NOTE_BYTES) return false
+          const text = foldText(`${id}\n${fs.readFileSync(full, 'utf-8')}`)
+          return words.every((w) => text.includes(w))
+        } catch { return false }
+      })
     })
 
     registerHandler(ipcMain, 'notes:read', (_e, id: string): NoteContent => {

@@ -1,5 +1,7 @@
 export interface ElectronAPI {
   platform: NodeJS.Platform
+  /** Ruta de un archivo soltado en la ventana. */
+  pathForFile: (file: File) => string
   setZoomFactor: (factor: number) => void
   getZoomFactor: () => number
   invoke: <T = unknown>(channel: string, ...args: unknown[]) => Promise<T>
