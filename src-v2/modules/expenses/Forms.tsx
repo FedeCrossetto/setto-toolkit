@@ -85,11 +85,14 @@ export function PaymentForm({ open, onClose, initial }: Base & { initial: Partia
     onClose()
     const extra = { metodoPago: metodo || undefined, notas: notas.trim() || undefined }
     if (n > 1) {
-      const cuotas = planDeCuotas({ plan, servicioId: sid, desde: mes, total, cuotas: n, primera: { ...(before ? { id: before.id } : {}), pagado: false, notas: extra.notas } }).map((c, i) => {
+      // La primera cuota toma el lugar de la factura del mes: si no, el servicio seguiría figurando como pendiente.
+      const bill = before ?? pagos.find((p) => p.servicioId === sid && p.mes === mes && !p.cuota && !p.pagado)
+      const id = bill?.id ?? (pagos.some((p) => p.id === pagoId(sid, mes)) ? undefined : pagoId(sid, mes))
+      const cuotas = planDeCuotas({ plan, servicioId: sid, desde: mes, total, cuotas: n, primera: { ...(id ? { id } : {}), pagado: false, notas: extra.notas } }).map((c, i) => {
         const r = rows[i]!
         return { ...c, monto: num(r.monto), fecha: r.fecha || undefined, pagado: Boolean(r.fecha), metodoPago: extra.metodoPago, cuota: { ...c.cuota!, ...(r.vence ? { vence: r.vence } : {}) } }
       })
-      await savePlan(cuotas, before)
+      await savePlan(cuotas, bill)
       return
     }
     const p: PagoMensual = {

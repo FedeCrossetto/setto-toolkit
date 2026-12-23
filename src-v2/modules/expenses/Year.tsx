@@ -2,17 +2,19 @@ import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Plus } from '@phosphor-icons/react'
 import { currentMes, type GastosData } from '../../../src/plugins/gastos/analytics'
 import { fmt, fmtMoney, mesLong, mesShort } from '../../../src/plugins/gastos/format'
-import { yearGrid, type YearRow } from '../../../src/plugins/gastos/month'
-import type { PagoMensual } from '../../../src/plugins/gastos/types'
+import { porPagar, yearGrid, type YearRow } from '../../../src/plugins/gastos/month'
+import type { GastosPrefs, PagoMensual } from '../../../src/plugins/gastos/types'
 import { at, Chip, cx } from '../../ui'
 import { Popover } from '../../ui/popover'
 
 const short = (n: number): string => Math.round(n).toLocaleString('es-AR')
 const CELL = 'w-full h-7 px-1 rounded-[6px] text-right tabular-nums transition-colors'
+const MISSING = 'text-[11.5px] text-ink-3 border border-dashed border-line-strong hover:text-ink'
 
-export function Year({ data, year, openPago }: { data: GastosData; year: number; openPago: (p: Partial<PagoMensual>) => void }): JSX.Element {
+export function Year({ data, prefs, year, openPago }: { data: GastosData; prefs: GastosPrefs; year: number; openPago: (p: Partial<PagoMensual>) => void }): JSX.Element {
   const g = useMemo(() => yearGrid(data, year), [data, year])
   const now = currentMes()
+  const due = useMemo(() => new Set(porPagar(data, now, { hoy: new Date(), omitidos: prefs.omitidos }).filter((x) => x.nuevo).map((x) => x.servicio.id)), [data, now, prefs.omitidos])
   const box = useRef<HTMLDivElement>(null)
   // Si no entra todo, en el año en curso se arranca mostrando el mes actual y el total.
   useLayoutEffect(() => { const el = box.current; if (el) el.scrollLeft = now.startsWith(`${year}-`) && Number(now.slice(5)) > 6 ? el.scrollWidth : 0 }, [year, now])
@@ -37,7 +39,7 @@ export function Year({ data, year, openPago }: { data: GastosData; year: number;
             {g.grupos.map((x) => (
               <Fragment key={x.categoria}>
                 <tr><td colSpan={14} className="pt-3 pb-1 px-2.5 text-[12px] text-ink-3"><span className="sticky left-2.5">{x.categoria}</span></td></tr>
-                {x.rows.map((r) => <Row key={r.servicio.id} r={r} meses={g.meses} now={now} openPago={openPago} />)}
+                {x.rows.map((r) => <Row key={r.servicio.id} r={r} meses={g.meses} now={now} due={due.has(r.servicio.id)} openPago={openPago} />)}
               </Fragment>
             ))}
             <tr className="font-medium tabular-nums [&>td]:h-10 [&>td]:border-t [&>td]:border-line">
@@ -55,7 +57,7 @@ export function Year({ data, year, openPago }: { data: GastosData; year: number;
 
 const Dash = (): JSX.Element => <span className="text-ink-3/50">–</span>
 
-function Row({ r, meses, now, openPago }: { r: YearRow; meses: string[]; now: string; openPago: (p: Partial<PagoMensual>) => void }): JSX.Element {
+function Row({ r, meses, now, due, openPago }: { r: YearRow; meses: string[]; now: string; due: boolean; openPago: (p: Partial<PagoMensual>) => void }): JSX.Element {
   const off = !r.servicio.activo
   // De lo más barato a lo más caro de ese servicio en el año; al cuadrado, para que resalten los picos.
   const heat = (n: number): string => {
@@ -73,9 +75,10 @@ function Row({ r, meses, now, openPago }: { r: YearRow; meses: string[]; now: st
           <td key={mes} className="p-0.5 align-top group-hover:bg-hover">
             {p && (p.pagado
               ? <button type="button" onClick={() => openPago(p)} style={{ background: heat(p.monto) }} title={[`$ ${fmt(p.monto)}`, p.fecha && `pagado el ${p.fecha}`, p.metodoPago, p.notas].filter(Boolean).join(' · ')} className={cx(CELL, 'hover:outline hover:outline-line-strong')}>{short(p.monto)}</button>
-              : <button type="button" onClick={() => openPago(p)} className={cx(CELL, 'text-[11.5px] text-ink-3 border border-dashed border-line-strong hover:text-ink')}>Falta</button>)}
+              : <button type="button" onClick={() => openPago(p)} className={cx(CELL, MISSING)}>Falta</button>)}
             {c.planes.map((list) => <Plan key={list[0]!.cuota!.plan} list={list} openPago={openPago} />)}
-            {!p && !c.planes.length && (off ? <span className={cx(CELL, 'grid items-center')}><Dash /></span> : (
+            {!p && due && mes === now && <button type="button" aria-label={`Cargar ${r.servicio.nombre} de ${mesLong(mes)}`} onClick={() => openPago({ servicioId: r.servicio.id, mes })} className={cx(CELL, MISSING)}>Falta</button>}
+            {!p && !(due && mes === now) && !c.planes.length && (off ? <span className={cx(CELL, 'grid items-center')}><Dash /></span> : (
               <button type="button" aria-label={`Cargar ${r.servicio.nombre} de ${mesLong(mes)}`} onClick={() => openPago({ servicioId: r.servicio.id, mes })} className={cx(CELL, 'group/add flex items-center justify-end hover:bg-line', mes > now && 'opacity-60')}>
                 <span className="group-hover/add:hidden group-focus-visible/add:hidden"><Dash /></span><Plus size={12} className="hidden group-hover/add:block group-focus-visible/add:block text-ink-2" />
               </button>

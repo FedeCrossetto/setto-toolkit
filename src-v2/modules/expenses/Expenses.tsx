@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowsClockwise, CaretLeft, CaretRight, CloudCheck, CloudSlash, CloudWarning, Desktop, DotsThree, Plus, Receipt, ShoppingBag, type Icon } from '@phosphor-icons/react'
 import { currentMes, prevMes, type GastosData, type Movimiento } from '../../../src/plugins/gastos/analytics'
 import { mesLong } from '../../../src/plugins/gastos/format'
@@ -11,7 +11,7 @@ import { Button, cx, IconButton, PageHeader, Tabs } from '../../ui'
 import { Menu } from '../../ui/popover'
 import { toast, toastError, useHidden } from '../../ui/toast'
 import { ConnectForm, ExpenseForm, PaymentForm, ServiceForm } from './Forms'
-import { Moves, Services } from './Lists'
+import { Moves, Services, type Range } from './Lists'
 import { Month } from './Month'
 import { sync, useExpenses } from './store'
 import { Year } from './Year'
@@ -26,6 +26,8 @@ export function Expenses(): JSX.Element {
   const { intents } = useNav()
   const [view, setView] = useState<View>('mes')
   const [mes, setMes] = useState(currentMes)
+  const [range, setRange] = useState<Range>('anio')
+  const search = useRef<HTMLInputElement>(null)
   // `n` cambia en cada apertura: el formulario arranca de cero, y al cerrarse sigue montado para la animación.
   const [sheet, setSheet] = useState<{ n: number; open: boolean; s: Sheet } | null>(null)
   const show = useCallback((s: Sheet) => setSheet((p) => ({ n: (p?.n ?? 0) + 1, open: true, s })), [])
@@ -46,19 +48,23 @@ export function Expenses(): JSX.Element {
     if (intent.action === 'due') { setView('mes'); setMes(currentMes()) }
   }, [intent, st.ready, openPago, show])
 
+  // El selector de arriba mueve lo que se está mirando: un mes, un año o nada.
+  const byYear = view === 'anio' || (view === 'pagos' && range === 'anio')
+  const moves = view !== 'servicios' && !(view === 'pagos' && range === 'todo')
+  const step = (d: number): void => setMes(prevMes(mes, byYear ? d * 12 : d))
   useEffect(() => {
     if (!active) return
     const key = (e: KeyboardEvent): void => {
-      if (!e.ctrlKey || e.altKey || e.shiftKey || document.querySelector('[role=dialog]')) return
-      if (e.key.toLowerCase() === 'n') { e.preventDefault(); openPago({ mes }) }
+      if (e.shiftKey || document.querySelector('[role=dialog]')) return
+      const k = e.key.toLowerCase()
+      if (e.ctrlKey && !e.altKey && k === 'n') { e.preventDefault(); openPago({ mes }) }
+      else if (e.ctrlKey && !e.altKey && k === 'f') { e.preventDefault(); setView('pagos'); search.current?.focus(); search.current?.select() }
+      else if (e.altKey && !e.ctrlKey && moves && (k === 'arrowleft' || k === 'arrowright')) { e.preventDefault(); step(k === 'arrowleft' ? 1 : -1) }
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [active, mes, openPago])
+  })
 
-  const byYear = view === 'anio'
-  const step = (d: number): void => setMes(prevMes(mes, byYear ? d * 12 : d))
-  const hasMonth = view !== 'servicios'
   const s = sheet?.s
   return (
     <div className={cx('@container w-full p-5 flex flex-col gap-3 max-w-[1240px] mx-auto', view === 'mes' ? 'min-h-full' : 'h-full')}>
@@ -75,17 +81,17 @@ export function Expenses(): JSX.Element {
       <div className="rise flex items-center gap-2 shrink-0">
         <Tabs<View> label="Vista" value={view} onChange={setView} items={[{ id: 'mes', label: 'Mes' }, { id: 'anio', label: 'Año' }, { id: 'pagos', label: 'Pagos' }, { id: 'servicios', label: 'Servicios' }]} />
         <span className="flex-1" />
-        {hasMonth && <>
+        {moves && <>
           {(byYear ? mes.slice(0, 4) !== currentMes().slice(0, 4) : mes !== currentMes()) && <Button variant="ghost" onClick={() => setMes(currentMes())}>Hoy</Button>}
-          <IconButton icon={CaretLeft} label={byYear ? 'Año anterior' : 'Mes anterior'} onClick={() => step(1)} />
+          <IconButton icon={CaretLeft} label={`${byYear ? 'Año' : 'Mes'} anterior (Alt+←)`} onClick={() => step(1)} />
           <span aria-live="polite" className={cx('text-center font-medium tabular-nums', byYear ? 'w-12' : 'w-32')}>{byYear ? mes.slice(0, 4) : mesLong(mes)}</span>
-          <IconButton icon={CaretRight} label={byYear ? 'Año siguiente' : 'Mes siguiente'} onClick={() => step(-1)} />
+          <IconButton icon={CaretRight} label={`${byYear ? 'Año' : 'Mes'} siguiente (Alt+→)`} onClick={() => step(-1)} />
         </>}
       </div>
       <Problem />
       {st.ready && view === 'mes' && <Month data={data} prefs={st.prefs} mes={mes} setMes={setMes} openMov={openMov} openPago={openPago} newService={() => editService()} />}
-      {st.ready && view === 'anio' && <Year data={data} year={Number(mes.slice(0, 4))} openPago={openPago} />}
-      {st.ready && view === 'pagos' && <Moves data={data} mes={mes} open={openMov} />}
+      {st.ready && view === 'anio' && <Year data={data} prefs={st.prefs} year={Number(mes.slice(0, 4))} openPago={openPago} />}
+      {st.ready && view === 'pagos' && <Moves data={data} mes={mes} range={range} setRange={setRange} search={search} open={openMov} />}
       {st.ready && view === 'servicios' && <Services data={data} prefs={st.prefs} edit={editService} />}
 
       {s?.kind === 'pago' && <PaymentForm key={sheet!.n} open={sheet!.open} onClose={close} initial={s.initial} />}

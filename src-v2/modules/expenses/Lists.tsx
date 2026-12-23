@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type RefObject } from 'react'
 import { Copy, DownloadSimple, MagnifyingGlass, PencilSimple, Plus, Power, Receipt } from '@phosphor-icons/react'
 import { buildMovimientos, lastKnownMonto, type GastosData, type Movimiento } from '../../../src/plugins/gastos/analytics'
 import { fmtMoney, mesLong } from '../../../src/plugins/gastos/format'
@@ -25,14 +25,14 @@ export function Services({ data, prefs, edit }: { data: GastosData; prefs: Gasto
       {!list.length ? <Empty icon={Receipt} title="Todavía no hay servicios" text="Lo que pagás todos los meses: luz, gas, internet, expensas." /> : (
         <div className="overflow-auto min-h-0">
           <table className="tbl">
-            <thead><tr><th>Servicio</th><th className="w-[17%]">Categoría</th><th className="w-[20%]">Cuenta</th><th className="w-[12%]">Vence</th><th className="w-[15%] text-right! whitespace-nowrap">Último pago</th><th className="w-[76px]" aria-label="Acciones" /></tr></thead>
+            <thead><tr><th>Servicio</th><th className="w-[17%] @max-3xl:hidden">Categoría</th><th className="w-[20%] @max-3xl:w-[28%]">Cuenta</th><th className="w-[12%]">Vence</th><th className="w-[15%] text-right! whitespace-nowrap">Último pago</th><th className="w-[76px]" aria-label="Acciones" /></tr></thead>
             <tbody>
               {list.map((x, i) => {
                 const last = lastKnownMonto(paid, x.id, '9999-12'), day = prefs.diasVencimiento?.[x.id]
                 return (
                   <tr key={x.id} style={at(i + 5)} className="rise" onDoubleClick={() => edit(x)}>
                     <td><span className="flex items-center gap-2.5"><ServiceIcon name={x.emoji} /><span className={cx('truncate font-medium', x.activo ? 'text-ink' : 'text-ink-3')}>{x.nombre}</span>{!x.activo && <Chip>De baja</Chip>}</span></td>
-                    <td>{x.categoria}</td>
+                    <td className="@max-3xl:hidden">{x.categoria}</td>
                     <td>{x.numeroCuenta && <span className="flex items-center gap-1"><span className="truncate tabular-nums">{x.numeroCuenta}</span><span className="row-actions"><IconButton icon={Copy} size={14} label={`Copiar el número de ${x.nombre}`} onClick={() => copy(x.numeroCuenta!)} /></span></span>}</td>
                     <td>{day ? `El ${day}` : <span className="text-ink-3">–</span>}</td>
                     <td className="text-right tabular-nums">{last ? fmtMoney(last) : <span className="text-ink-3">–</span>}</td>
@@ -51,11 +51,12 @@ export function Services({ data, prefs, edit }: { data: GastosData; prefs: Gasto
   )
 }
 
-type Range = 'mes' | 'anio' | 'todo'
+export type Range = 'mes' | 'anio' | 'todo'
 const PAGE = 150
 
-export function Moves({ data, mes, open }: { data: GastosData; mes: string; open: (m: Movimiento) => void }): JSX.Element {
-  const [range, setRange] = useState<Range>('anio')
+export function Moves({ data, mes, range, setRange, search, open }: {
+  data: GastosData; mes: string; range: Range; setRange: (r: Range) => void; search: RefObject<HTMLInputElement>; open: (m: Movimiento) => void
+}): JSX.Element {
   const [q, setQ] = useState('')
   const [max, setMax] = useState(PAGE)
   const year = mes.slice(0, 4)
@@ -68,7 +69,7 @@ export function Moves({ data, mes, open }: { data: GastosData; mes: string; open
   return (
     <section className="rise card p-3 min-h-0 flex flex-col" style={at(3)}>
       <div className="flex items-center gap-2 pb-2.5">
-        <SearchInput value={q} onChange={(v) => { setQ(v); setMax(PAGE) }} placeholder="Buscar por nombre, categoría o medio de pago…" className="flex-1 max-w-sm" />
+        <SearchInput ref={search} autoFocus value={q} onChange={(v) => { setQ(v); setMax(PAGE) }} placeholder="Buscar pagos…" title="Por nombre, categoría, medio de pago o nota (Ctrl+F)" className="flex-1 max-w-sm" />
         <Select label="Período" value={range} onChange={(v) => { setRange(v as Range); setMax(PAGE) }} options={[{ id: 'mes', label: mesLong(mes) }, { id: 'anio', label: `Todo ${year}` }, { id: 'todo', label: 'Desde siempre' }]} />
         <span className="flex-1 text-right text-ink-3 truncate">{plural(list.length, 'pago', 'pagos')} · <span className="text-ink tabular-nums">{fmtMoney(total)}</span></span>
         <Button icon={DownloadSimple} disabled={!list.length} onClick={() => exportCsv(list, range === 'mes' ? mesLong(mes) : range === 'anio' ? year : 'todo')}>Exportar</Button>

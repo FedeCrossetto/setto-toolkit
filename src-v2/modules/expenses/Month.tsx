@@ -105,11 +105,17 @@ function Due({ it, mes, i, openPago }: { it: DueItem; mes: string; i: number; op
   const [busy, setBusy] = useState(false)
   const n = parseAmount(text) ?? 0
   const { servicio: x, pago } = it
-  const submit = (): void => { if (n > 0 && !busy) { setBusy(true); void pay(it, Math.round(n * 100) / 100).finally(() => setBusy(false)) } }
+  const submit = (form: HTMLFormElement): void => {
+    if (!(n > 0) || busy) return
+    // Con Enter se paga y se pasa al importe de abajo: se cargan varios seguidos sin el mouse.
+    if (form.contains(document.activeElement)) (form.nextElementSibling ?? form.previousElementSibling)?.querySelector('input')?.focus()
+    setBusy(true)
+    void pay(it, Math.round(n * 100) / 100).finally(() => setBusy(false))
+  }
   // Uno que todavía no se guardó se abre como nuevo, con sus datos puestos.
   const details = (): void => openPago(it.nuevo ? { servicioId: x.id, mes, monto: n || undefined } : { ...pago, monto: n || pago.monto })
   return (
-    <form onSubmit={(e) => { e.preventDefault(); submit() }} style={at(i)} className="rise hover-row flex items-center gap-2.5 min-h-[50px] px-1.5 border-b border-line last:border-0">
+    <form onSubmit={(e) => { e.preventDefault(); submit(e.currentTarget) }} style={at(i)} className="rise hover-row flex items-center gap-2.5 min-h-[50px] px-1.5 border-b border-line last:border-0">
       <ServiceIcon name={x.emoji} />
       <span className="flex-1 min-w-0">
         <span className="block truncate font-medium">{x.nombre}</span>
@@ -121,7 +127,7 @@ function Due({ it, mes, i, openPago }: { it: DueItem; mes: string; i: number; op
         <input aria-label={`Importe de ${x.nombre}`} inputMode="decimal" value={text} placeholder="0,00" onChange={(e) => setText(e.target.value)} onFocus={(e) => e.target.select()}
           className="field h-8! pl-6! text-right tabular-nums" />
       </span>
-      <Button type="submit" icon={Check} disabled={!(n > 0) || busy} title="Marcar como pagado">Pagado</Button>
+      <Button type="submit" icon={Check} disabled={!(n > 0) || busy} title="Marcar como pagado (Enter en el importe)">Pagado</Button>
       <Menu items={[
         { label: 'Cargar con más datos', icon: PencilSimple, onClick: details },
         ...(pago.cuota ? [] : [{ label: 'Este mes no se paga', icon: ProhibitInset, onClick: () => skip(it, mes) }]),
