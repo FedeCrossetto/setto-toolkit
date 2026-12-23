@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowsLeftRight, CaretRight, Copy, File, FilePlus, Folder, FolderOpen, FolderPlus, PencilSimple, Trash, X } from '@phosphor-icons/react'
+import { ArrowsLeftRight, CaretRight, Copy, File, FilePlus, Folder, FolderOpen, FolderPlus, PencilSimple, TerminalWindow, Trash, X } from '@phosphor-icons/react'
 import type { FileTreeNode, FindResult, ReplaceInFilesResponse } from '../../../src/plugins/file-editor/types'
 import { plural } from '../../lib/format'
 import { useDebounced } from '../../lib/hooks'
 import { call, errText } from '../../lib/ipc'
+import { go } from '../../lib/nav'
 import { Button, cx, Field, SearchInput, Tabs } from '../../ui'
 import { confirm, Modal } from '../../ui/modal'
 import { ContextMenu, type MenuAction } from '../../ui/popover'
@@ -91,6 +92,7 @@ function Folders(): JSX.Element {
       { label: 'Nuevo archivo', icon: FilePlus, onClick: () => create(dir, false) }, { label: 'Nueva carpeta', icon: FolderPlus, onClick: () => create(dir, true) }, null,
       { label: 'Copiar la ruta', icon: Copy, onClick: () => { navigator.clipboard.writeText(n.path).then(() => toast('Ruta copiada'), toastError) } },
       { label: 'Mostrar en el Explorador', icon: FolderOpen, onClick: () => { call('editor:reveal', n.path).catch(toastError) } },
+      { label: 'Abrir una consola acá', icon: TerminalWindow, onClick: () => go('terminal', 'open-here', dir) },
       ...(root ? [null, { label: 'Quitar de la lista', icon: X, onClick: () => removeFolder(n.path) }] : [
         { label: 'Cambiar el nombre', icon: PencilSimple, onClick: () => setNaming({ title: 'Cambiar el nombre', label: 'Nombre', value: n.name, run: async (name) => { const to = `${dirName(n.path)}\\${name}`; if (name === n.name) return; await call('editor:rename', n.path, to); moved(n.path, to); refresh() } }) },
         null, { label: 'Borrar', icon: Trash, danger: true, onClick: () => void remove(n) },

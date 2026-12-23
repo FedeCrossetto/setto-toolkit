@@ -8,13 +8,14 @@ import fs from 'fs'
 import path from 'path'
 import { registerHandler } from '../../core/ipc-handler'
 import { logger } from '../../core/logger'
+import { folderScripts, installedShells, tracked } from './shell'
 
 const SESSIONS_FILE = 'terminal-sessions.json'
 const PREFS_FILE    = 'terminal-prefs.json'
 const STARTUP_FILE  = 'terminal-startup.json'
 const MAX_HISTORY   = 50  // keep last 50 sessions in history
 
-interface StartupSession { shell: string; name?: string }
+interface StartupSession { shell: string; name?: string; cwd?: string }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
@@ -49,6 +50,24 @@ export function killAllTerminals(): void {
   }
 }
 
+/** Ventanas ya vigiladas: al recargarse o cerrarse, sus consolas no quedan vivas sin nadie que las muestre. */
+const watched = new WeakSet<WebContents>()
+function killWithWindow(wc: WebContents): void {
+  if (watched.has(wc)) return
+  watched.add(wc)
+  const kill = (): void => {
+    for (const [id, live] of liveSessions) {
+      if (live.wc !== wc) continue
+      if (live.flushTimer) clearTimeout(live.flushTimer)
+      try { live.pty.kill() } catch { /* ya terminó */ }
+      liveSessions.delete(id)
+    }
+  }
+  wc.on('did-navigate', kill)
+  wc.on('render-process-gone', kill)
+  wc.on('destroyed', kill)
+}
+
 // ── Handlers ───────────────────────────────────────────────────────────────────
 
 export const handlers: PluginHandlers = {
@@ -67,7 +86,7 @@ export const handlers: PluginHandlers = {
     app.on('will-quit', killAllTerminals)
 
     // ── terminal:create ──────────────────────────────────────────────────────
-    registerHandler(ipcMain, 'terminal:create', (event, opts: { shell?: string; cwd?: string; cols?: number; rows?: number }) => {
+    registerHandler(ipcMain, 'terminal:create', (event, opts: { shell?: string; cwd?: string; cols?: number; rows?: number; track?: boolean }) => {
       if (!pty) {
         return {
           ok: false,
@@ -80,13 +99,15 @@ export const handlers: PluginHandlers = {
       const prefs = db.readJSON<TerminalPrefs>(PREFS_FILE) ?? DEFAULT_PREFS
       const rawShell = opts.shell || prefs.shell || getDefaultShell()
       // Whitelist: only allow known shell executables — block shell injection via opts.shell
-      const ALLOWED_SHELLS = /^(bash|zsh|fish|sh|dash|cmd\.exe|powershell\.exe|pwsh\.exe|powershell|pwsh|nu)$/i
+      const ALLOWED_SHELLS = /^(bash|bash\.exe|zsh|fish|sh|dash|cmd\.exe|powershell\.exe|pwsh\.exe|powershell|pwsh|nu)$/i
       const shellBasename = path.basename(rawShell)
       if (!ALLOWED_SHELLS.test(shellBasename)) {
         return { ok: false, error: `Shell not allowed: ${shellBasename}` }
       }
       const shell = rawShell
-      const cwd    = opts.cwd   || os.homedir()
+      // Una carpeta recordada pudo borrarse o estar en una unidad que no está conectada.
+      const cwd    = opts.cwd && fs.existsSync(opts.cwd) ? opts.cwd : os.homedir()
+      const spawn  = opts.track ? tracked(shell, process.env) : { args: [], env: process.env as Record<string, string> }
       const cols   = opts.cols  ?? 120
       const rows   = opts.rows  ?? 30
 
@@ -94,12 +115,12 @@ export const handlers: PluginHandlers = {
 
       let ptyProcess: import('node-pty').IPty
       try {
-        ptyProcess = pty.spawn(shell, [], {
+        ptyProcess = pty.spawn(shell, spawn.args, {
           name: 'xterm-256color',
           cols,
           rows,
           cwd,
-          env: process.env as Record<string, string>,
+          env: spawn.env,
           useConpty: process.platform === 'win32',
         })
       } catch (err: unknown) {
@@ -108,6 +129,7 @@ export const handlers: PluginHandlers = {
       }
 
       const wc = event.sender
+      killWithWindow(wc)
       const live: LiveSession = { pty: ptyProcess, wc, flushTimer: null, buffer: '' }
       liveSessions.set(sessionId, live)
 
@@ -157,7 +179,7 @@ export const handlers: PluginHandlers = {
       if (sessions.length > MAX_HISTORY) sessions.splice(MAX_HISTORY)
       db.writeJSON(SESSIONS_FILE, sessions)
 
-      return { ok: true, sessionId, shell, cwd }
+      return { ok: true, sessionId, shell, cwd, build: Number(os.release().split('.')[2]) || 0 }
     })
 
     // ── terminal:input (fire-and-forget via send) ────────────────────────────
@@ -218,6 +240,9 @@ export const handlers: PluginHandlers = {
       db.writeJSON(STARTUP_FILE, sessions)
       return { ok: true }
     })
+
+    registerHandler(ipcMain, 'terminal:shells', () => installedShells())
+    registerHandler(ipcMain, 'terminal:scripts', (_e, dir: string) => (typeof dir === 'string' ? folderScripts(dir) : []))
 
     // ── terminal:claude-usage ────────────────────────────────────────────────
     // Reads the most recently modified Claude Code session JSONL file and

@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowsLeftRight, ClipboardText, Database, File, Image, Lock, MagnifyingGlass, Moon, Notebook, Plus, Sun, User, Wallet, type Icon } from '@phosphor-icons/react'
+import { ArrowsLeftRight, ClipboardText, Database, File, Image, Lock, MagnifyingGlass, Moon, Notebook, Plus, Sun, TerminalWindow, User, Wallet, type Icon } from '@phosphor-icons/react'
 import { filterCredentials, loadCredentials, rankCredentials } from '../../src/plugins/credentials/data'
 import type { Credential } from '../../src/plugins/credentials/types'
 import type { ClipSearchItem, ClipSearchResult } from '../../src/plugins/captures/clip-search'
 import type { RecentFile } from '../../src/plugins/file-editor/types'
 import type { NoteMeta } from '../../src/plugins/notes/types'
 import type { QueryFavorite, QueryTabsState } from '../../src/plugins/sql-runner/types'
+import { rank, type Used } from '../../src/plugins/terminal/memory'
 import type { GastosCacheState, Servicio } from '../../src/plugins/gastos/types'
 import { call } from '../lib/ipc'
 import { useDebounced } from '../lib/hooks'
@@ -19,6 +20,11 @@ import { copySecret } from '../modules/passwords/copy'
 import { cx } from '../ui'
 import { toast, toastError } from '../ui/toast'
 import { MODULES } from './modules'
+
+/** Se leen del guardado para no cargar la terminal sólo por buscar. */
+function terminalFolders(): Used[] {
+  try { return rank((JSON.parse(localStorage.getItem('setto2:terminal') ?? '{}') as { folders?: Used[] }).folders ?? [], Date.now()) } catch { return [] }
+}
 
 interface Item { id: string; group: string; label: string; detail?: string; hint?: string; icon: Icon; run: () => void }
 
@@ -36,6 +42,7 @@ function Panel({ onClose }: { onClose: () => void }): JSX.Element {
   const [noteHits, setNoteHits] = useState<string[]>([])
   const [files, setFiles] = useState<RecentFile[]>([])
   const [services, setServices] = useState<Servicio[]>([])
+  const [dirs] = useState(terminalFolders)
   const [clips, setClips] = useState<ClipSearchItem[]>([])
   const listRef = useRef<HTMLDivElement>(null)
   const term = useDebounced(q.trim(), 120)
@@ -71,6 +78,7 @@ function Panel({ onClose }: { onClose: () => void }): JSX.Element {
       { id: 'a-sql', group: 'Acciones', label: 'Nueva consulta', icon: Plus, run: () => go('sql', 'open-sql', { sql: '' }) },
       { id: 'a-pay', group: 'Acciones', label: 'Cargar un pago', icon: Wallet, run: () => go('expenses', 'pay') },
       { id: 'a-expense', group: 'Acciones', label: 'Nuevo gasto suelto', icon: Plus, run: () => go('expenses', 'new') },
+      { id: 'a-term', group: 'Acciones', label: 'Nueva consola', icon: TerminalWindow, run: () => go('terminal', 'new') },
       { id: 'a-theme', group: 'Acciones', label: isDark() ? 'Pasar a claro' : 'Pasar a oscuro', icon: isDark() ? Sun : Moon, run: toggleDark },
     ]
     if (!t) return [...out, ...actions]
@@ -86,6 +94,9 @@ function Panel({ onClose }: { onClose: () => void }): JSX.Element {
     }
     for (const x of services.filter((y) => hit(y.nombre)).slice(0, 4)) {
       out.push({ id: `g-${x.id}`, group: 'Gastos', label: x.nombre, detail: x.categoria, hint: 'Cargar pago', icon: Wallet, run: () => go('expenses', 'pay', x.id) })
+    }
+    for (const x of dirs.filter((y) => hit(y.text)).slice(0, 4)) {
+      out.push({ id: `t-${x.text}`, group: 'Terminal', label: x.text.split('\\').pop() || x.text, detail: x.text, hint: 'Abrir consola', icon: TerminalWindow, run: () => go('terminal', 'open-here', x.text) })
     }
     for (const f of queries.filter((x) => hit(`${x.title} ${x.sql}`)).slice(0, 5)) {
       out.push({ id: `q-${f.id}`, group: 'Consultas', label: f.title, detail: f.sql.replace(/\s+/g, ' ').slice(0, 90), icon: Database, run: () => go('sql', 'open-query', f) })

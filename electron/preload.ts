@@ -46,7 +46,7 @@ const INVOKE_CHANNELS = new Set([
   'terminal:create', 'terminal:kill', 'terminal:sessions-get', 'terminal:session-delete',
   'terminal:prefs-get', 'terminal:prefs-set',
   'terminal:startup-get', 'terminal:startup-set',
-  'terminal:claude-usage',
+  'terminal:claude-usage', 'terminal:shells', 'terminal:scripts',
   'gastos:load', 'gastos:summary',
   'gastos:save-servicio', 'gastos:delete-servicio',
   'gastos:save-pago', 'gastos:delete-pago', 'gastos:save-pagos-bulk',

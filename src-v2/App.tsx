@@ -25,6 +25,7 @@ const VIEWS: Record<ModuleId, React.LazyExoticComponent<() => JSX.Element>> = {
   editor: lazy(() => import('./modules/editor/Editor').then((m) => ({ default: m.Editor }))),
   notes: lazy(() => import('./modules/notes/Notes').then((m) => ({ default: m.Notes }))),
   expenses: lazy(() => import('./modules/expenses/Expenses').then((m) => ({ default: m.Expenses }))),
+  terminal: lazy(() => import('./modules/terminal/Terminal').then((m) => ({ default: m.Terminal }))),
   settings: lazy(() => import('./modules/settings/Settings').then((m) => ({ default: m.Settings }))),
 }
 const NARROW_KEY = 'setto2:sidebar'
