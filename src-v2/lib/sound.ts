@@ -22,7 +22,9 @@ const NOTES: Record<Exclude<Sound, 'press' | 'release'>, Note[]> = {
 }
 /** Armónicos de la campanita: [múltiplo, proporción, cuánto más rápido se apaga]. */
 const PARTIALS = [[1, 1, 1], [2, 0.4, 0.6], [3, 0.1, 0.35]] as const
-const VOLUME = 0.13
+/** Volumen general. «Medio» se oye por encima de un video de fondo; el original era «Bajo». */
+export const VOLUMES = [{ id: 'low', label: 'Bajo', gain: 0.13 }, { id: 'mid', label: 'Medio', gain: 0.34 }, { id: 'high', label: 'Alto', gain: 0.7 }] as const
+export type Volume = (typeof VOLUMES)[number]['id']
 
 const noise = new WeakMap<BaseAudioContext, AudioBuffer>()
 function noiseOf(ctx: BaseAudioContext): AudioBuffer {
@@ -57,9 +59,9 @@ function click(ctx: BaseAudioContext, out: AudioNode, t: number, vol: number): n
 }
 
 /** Programa el sonido en `ctx` y devuelve cuánto dura. */
-export function schedule(ctx: BaseAudioContext, s: Sound, t0: number): number {
+export function schedule(ctx: BaseAudioContext, s: Sound, t0: number, gain = 0.34): number {
   const master = ctx.createGain()
-  master.gain.value = VOLUME
+  master.gain.value = gain
   master.connect(ctx.destination)
   if (s === 'press' || s === 'release') return click(ctx, master, t0, s === 'press' ? 0.5 : 0.24)
   let end = 0
@@ -78,16 +80,50 @@ export function schedule(ctx: BaseAudioContext, s: Sound, t0: number): number {
   return end + 0.05
 }
 
-const KEY = 'setto2:sounds'
+const KEY = 'setto2:sounds', VOLUME_KEY = 'setto2:volume'
+const readVolume = (): Volume => VOLUMES.find((v) => v.id === localStorage.getItem(VOLUME_KEY))?.id ?? 'mid'
 let on = localStorage.getItem(KEY) !== '0'
+let volume = readVolume()
 const subs = new Set<() => void>()
-const changed = (): void => { on = localStorage.getItem(KEY) !== '0'; subs.forEach((f) => f()) }
-window.addEventListener('storage', (e) => { if (e.key === KEY) changed() })
-export const useSounds = (): boolean => useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f) } }, () => on)
+const changed = (): void => { on = localStorage.getItem(KEY) !== '0'; volume = readVolume(); subs.forEach((f) => f()) }
+window.addEventListener('storage', (e) => { if (e.key === KEY || e.key === VOLUME_KEY) changed() })
+const subscribe = (f: () => void): (() => void) => { subs.add(f); return () => { subs.delete(f) } }
+export const useSounds = (): boolean => useSyncExternalStore(subscribe, () => on)
+export const useVolume = (): Volume => useSyncExternalStore(subscribe, () => volume)
+export function setVolume(v: Volume): void { localStorage.setItem(VOLUME_KEY, v); changed(); play('done') }
 export function setSounds(v: boolean): void { localStorage.setItem(KEY, v ? '1' : '0'); changed(); play('ok') }
 
 let ctx: AudioContext | null = null
 let idle: ReturnType<typeof setTimeout> | undefined
+/**
+ * El audio por monitor (HDMI, DisplayPort) se duerme en silencio y tarda en despertar: un clic de
+ * 15 ms se pierde entero. Mientras se usa la app queda abierto, con un ruido que no se oye (−80 dB)
+ * porque algunos monitores también se duermen si la señal es cero. Sin uso, se suelta.
+ */
+const AWAKE_MS = 45_000
+function awake(): AudioContext {
+  if (!ctx) {
+    ctx = new AudioContext({ latencyHint: 'interactive' })
+    const src = ctx.createBufferSource(), g = ctx.createGain()
+    src.buffer = noiseOf(ctx); src.loop = true
+    g.gain.value = 0.0001
+    src.connect(g).connect(ctx.destination)
+    src.start()
+  }
+  const c = ctx
+  clearTimeout(idle)
+  idle = setTimeout(() => void c.suspend(), AWAKE_MS)
+  return c
+}
+let seen = -Infinity
+const active = (): void => {
+  const now = performance.now()
+  if (!on || now - seen < 1000) return
+  seen = now
+  try { void awake().resume().catch(() => undefined) } catch { /* sin salida de audio */ }
+}
+for (const e of ['pointermove', 'keydown', 'focus']) window.addEventListener(e, active, { passive: true, capture: true })
+
 const last = new Map<Sound, number>()
 export function play(s: Sound): void {
   // Dos iguales casi juntos suenan como uno.
@@ -95,14 +131,8 @@ export function play(s: Sound): void {
   if (!on || now - (last.get(s) ?? -1000) < 60) return
   last.set(s, now)
   try {
-    ctx ??= new AudioContext({ latencyHint: 'interactive' })
-    const c = ctx
-    void c.resume().then(() => {
-      schedule(c, s, c.currentTime + 0.01)
-      // Suelta la placa de sonido cuando no se usa.
-      clearTimeout(idle)
-      idle = setTimeout(() => void c.suspend(), 3000)
-    }, () => undefined)
+    const c = awake()
+    void c.resume().then(() => { schedule(c, s, c.currentTime + 0.01, VOLUMES.find((v) => v.id === volume)!.gain) }, () => undefined)
   } catch { /* sin salida de audio */ }
 }
 

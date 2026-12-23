@@ -63,7 +63,7 @@ const INVOKE_CHANNELS = new Set([
   'notes:today', 'notes:get-dir', 'notes:choose-dir', 'notes:reveal',
   'tickets:list', 'tickets:get', 'tickets:pin', 'tickets:add', 'tickets:forget', 'tickets:set-title', 'tickets:export',
   'app:notify', 'app:mica', 'app:set-mica',
-  'snippet-picker:shortcut', 'snippet-picker:paste',
+  'snippet-picker:shortcut', 'snippet-picker:paste', 'app:shortcuts',
   'clipboard:history', 'clipboard:clear', 'clipboard:remove', 'clipboard:copy', 'clipboard:set-enabled',
   'clipboard:pin', 'clipboard:open-path', 'clipboard:queue-set', 'clipboard:queue-state', 'clipboard:queue-advance', 'clipboard:queue-clear',
   'clipboard:ocr-image', 'clipboard:shortcuts', 'snippet-picker:paste-current', 'clipboard:search',
@@ -132,7 +132,7 @@ const DOCK_CHANNELS = new Set([
   'settings:get',
 ])
 
-/** Selector global de snippets (`#snippet-picker`, SnippetPicker.tsx). */
+/** Selector global de textos guardados (src-v2/picker y, en la clásica, SnippetPicker.tsx). */
 const PICKER_CHANNELS = new Set([
   'app:open-in-main', 'app:renderer-error', 'app:version',
   'snippet-picker:shortcut', 'snippet-picker:paste', 'snippet-picker:paste-current', 'snippet-picker:close',

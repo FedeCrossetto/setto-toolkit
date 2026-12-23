@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowDown, ClipboardText, Copy, ListNumbers, Lock, PushPin, PushPinSlash, Trash, X } from '@phosphor-icons/react'
-import { CLIP_CATEGORIES, clipCategory, transformsFor, type ClipCategory, type ClipView } from '../../../src/core/clip-utils'
+import { ArrowDown, BookmarkSimple, ClipboardText, Copy, ListNumbers, Lock, PushPin, PushPinSlash, Trash, X } from '@phosphor-icons/react'
+import { CLIP_CATEGORIES, clipCategory, guessLanguage, transformsFor, type ClipCategory, type ClipView } from '../../../src/core/clip-utils'
 import { actionsFor, KIND_ICON, KIND_LABEL } from '../../../src/core/clip-actions'
 import { splitHighlights, type ClipSearchItem, type ClipSearchResult } from '../../../src/plugins/captures/clip-search'
+import type { SnippetLanguage } from '../../../src/plugins/snippets/types'
 import { call } from '../../lib/ipc'
 import { useDebounced } from '../../lib/hooks'
 import { ago, plural } from '../../lib/format'
@@ -14,11 +15,11 @@ import { removeWithUndo, toast, toastError } from '../../ui/toast'
 
 type Filter = '' | ClipCategory | 'pinned'
 const PAGE = 80
-/** Acciones que llevan a módulos que la v2 todavía no tiene (Utilidades, Snippets). */
+/** Acciones que la v2 no tiene (Utilidades) o que ya están como botón (guardar). */
 const NOT_HERE = new Set(['json', 'jwt', 'ts', 'snippet'])
 const catOf = (c: ClipView): ClipCategory => (c.sensitive ? 'text' : clipCategory(c.kind, c.text))
 
-export function Texts({ items, loaded, reload }: { items: ClipView[]; loaded: boolean; reload: () => void }): JSX.Element {
+export function Texts({ items, loaded, reload, onSave }: { items: ClipView[]; loaded: boolean; reload: () => void; onSave: (text: string, language: SnippetLanguage) => void }): JSX.Element {
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState<Filter>('')
   const [app, setApp] = useState('')
@@ -132,13 +133,13 @@ export function Texts({ items, loaded, reload }: { items: ClipView[]; loaded: bo
         )}
         {shown.length > limit && <div className="py-3 text-center"><Button variant="ghost" icon={ArrowDown} onClick={() => setLimit((n) => n + PAGE)}>Mostrar más</Button></div>}
       </div>
-      <Detail clip={open} onClose={() => setOpenId(null)} onCopy={copy} onPin={pin} onRemove={remove} />
+      <Detail clip={open} onClose={() => setOpenId(null)} onCopy={copy} onPin={pin} onRemove={remove} onSave={(c) => { setOpenId(null); onSave(c.text, guessLanguage(c.text, c.kind)) }} />
     </>
   )
 }
 
-function Detail({ clip, onClose, onCopy, onPin, onRemove }: {
-  clip: ClipView | null; onClose: () => void; onCopy: (c: ClipView) => void; onPin: (c: ClipView) => void; onRemove: (c: ClipView) => void
+function Detail({ clip, onClose, onCopy, onPin, onRemove, onSave }: {
+  clip: ClipView | null; onClose: () => void; onCopy: (c: ClipView) => void; onPin: (c: ClipView) => void; onRemove: (c: ClipView) => void; onSave: (c: ClipView) => void
 }): JSX.Element {
   // Conserva el último mientras se cierra (si no, la salida se ve vacía).
   const [last, setLast] = useState(clip)
@@ -156,7 +157,7 @@ function Detail({ clip, onClose, onCopy, onPin, onRemove }: {
           {!c.sensitive && <IconButton icon={c.pinned ? PushPinSlash : PushPin} label={c.pinned ? 'Desfijar' : 'Fijar'} onClick={() => onPin(c)} />}
           <IconButton icon={Trash} label="Borrar" onClick={() => onRemove(c)} />
         </span>
-        <Button onClick={onClose}>Cerrar</Button>
+        {!c.sensitive && <Button icon={BookmarkSimple} onClick={() => onSave(c)}>Guardar</Button>}
         <Button variant="primary" icon={Copy} autoFocus onClick={() => { onCopy(c); onClose() }}>Copiar</Button>
       </>}>
       <pre className={cx('selectable max-h-[42vh] overflow-auto rounded-[10px] bg-well px-3 py-2.5 whitespace-pre-wrap break-words text-[12.5px] leading-[1.6]', catOf(c) === 'code' ? 'font-mono' : 'font-sans')}>{c.sensitive ? c.masked : c.text}</pre>

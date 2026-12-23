@@ -14,9 +14,11 @@ const report = (kind: string, e: unknown): void => {
 window.addEventListener('error', (e) => report('error', e.error ?? e.message))
 window.addEventListener('unhandledrejection', (e) => report('unhandledrejection', e.reason))
 
-// La misma página sirve para la ventana principal y para el widget (`v2.html#widget`).
-const widget = window.location.hash === '#widget'
-document.documentElement.classList.toggle('widget', widget)
+// La misma página sirve para la ventana principal, el widget (`v2.html#widget`) y los textos guardados (`v2.html#picker`).
+const { hash } = window.location
+document.documentElement.classList.toggle('widget', hash === '#widget' || hash === '#picker')
 const root = createRoot(document.getElementById('root')!)
-void (widget ? import('./widget/Widget').then((m) => m.Widget) : import('./App').then((m) => m.App))
+void (hash === '#widget' ? import('./widget/Widget').then((m) => m.Widget)
+  : hash === '#picker' ? import('./picker/Picker').then((m) => m.Picker)
+  : import('./App').then((m) => m.App))
   .then((View) => root.render(<StrictMode><View /></StrictMode>))

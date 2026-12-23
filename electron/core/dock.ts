@@ -66,6 +66,7 @@ let hiddenForFullscreen = false
 /** App en pantalla completa sobre la que el usuario pidió la barra igual (Ctrl+Alt+D): no volver a esconderla hasta cambiar de app. */
 let overrideApp: string | null = null
 let shortcut: string | null = null
+export const dockShortcut = (): string | null => shortcut
 let poller: ReturnType<typeof setInterval> | null = null
 let getMain: () => BrowserWindow | null = () => null
 let shrinkTimer: ReturnType<typeof setTimeout> | null = null

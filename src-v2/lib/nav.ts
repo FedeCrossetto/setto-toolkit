@@ -35,6 +35,8 @@ const HERE: Record<string, ModuleId> = { dashboard: 'home', captures: 'clipboard
 
 /** Abre un módulo por su id del motor. Lo que la v2 todavía no tiene, no hace nada. */
 export function openPlugin(a: { pluginId: string; action?: string; payload?: unknown }): void {
+  // Los textos guardados son una pestaña de Portapapeles.
+  if (a.pluginId === 'snippets') { go('clipboard', `saved-${a.action ?? 'list'}`, a.payload); return }
   const here = HERE[a.pluginId]
   if (here) go(here, a.action, a.payload)
 }

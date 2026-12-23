@@ -11,6 +11,7 @@ export const QUICK_CAPTURE_SHORTCUT = 'CommandOrControl+Shift+Space'
 /** Si el principal lo usa otra app (p. ej. PowerToys), se prueba el siguiente. */
 const SHORTCUT_FALLBACKS = [QUICK_CAPTURE_SHORTCUT, 'CommandOrControl+Alt+Space', 'Alt+Shift+Space', 'CommandOrControl+Alt+N']
 let activeShortcut: string | null = null
+export const quickCaptureShortcut = (): string | null => activeShortcut
 
 type CaptureAction = 'capture' | 'new-note'
 

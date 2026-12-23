@@ -3,16 +3,18 @@ import { Check, Minus, Plus } from '@phosphor-icons/react'
 import { useActive } from '../../lib/hooks'
 import { call } from '../../lib/ipc'
 import { CODE, CODE_FONTS, isDark, pickTheme, SCALE, setLook, THEMES, UI_FONTS, useDark, useLook, type ThemeId } from '../../lib/look'
-import { setSounds, useSounds } from '../../lib/sound'
+import { setSounds, setVolume, useSounds, useVolume, VOLUMES, type Volume } from '../../lib/sound'
 import { Button, cx, IconButton, PageHeader, Switch } from '../../ui'
 import { Select } from '../../ui/popover'
 import { toast, toastError } from '../../ui/toast'
 import { Backup } from './Backup'
+import { Shortcuts } from './Shortcuts'
 
 export function Settings(): JSX.Element {
   const look = useLook()
   const dark = useDark()
   const sounds = useSounds()
+  const volume = useVolume()
   const [version, setVersion] = useState('')
   useEffect(() => { call<string>('app:version').then(setVersion, () => undefined) }, [])
   return (
@@ -47,11 +49,12 @@ export function Settings(): JSX.Element {
       </Section>
 
       <Section title="Sonido y movimiento" i={3}>
-        <Row title="Sonidos" text="Al hacer clic, copiar, guardar o borrar."><Switch label="Sonidos" on={sounds} onChange={setSounds} /></Row>
+        <Row title="Sonidos" text="Al hacer clic, copiar, guardar o borrar.">{sounds && <Select label="Volumen de los sonidos" value={volume} options={[...VOLUMES]} onChange={(v) => setVolume(v as Volume)} />}<Switch label="Sonidos" on={sounds} onChange={setSounds} /></Row>
         <Row title="Animaciones" text="Si las apagás, todo aparece de una."><Switch label="Animaciones" on={look.motion} onChange={(motion) => setLook({ motion })} /></Row>
       </Section>
 
       <Desktop />
+      <Shortcuts />
       <Backup />
       {version && <p className="text-center text-[12px] text-ink-3">Setto {version}</p>}
     </div>

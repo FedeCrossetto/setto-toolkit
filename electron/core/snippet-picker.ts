@@ -8,9 +8,9 @@ import { isPrivateClipboard, writeClipboardSilently } from './clipboard-history'
 import { RESTORE_DELAY_MS, restorableText, shouldRestore } from './paste-restore'
 
 /**
- * Snippets desde cualquier app: un atajo global abre una ventanita flotante con
- * el buscador de snippets (el mismo renderer, ruta `#snippet-picker`). Al elegir
- * uno se copia, la ventanita se oculta (el foco vuelve a la app de antes) y, si
+ * Textos guardados (snippets) desde cualquier app: un atajo global abre una ventanita
+ * flotante con el buscador: `v2.html#picker` (src-v2/picker) o, con la interfaz clásica,
+ * `index.html#snippet-picker`. Al elegir uno se copia, la ventanita se oculta (el foco vuelve a la app de antes) y, si
  * el usuario lo permite, se simula Ctrl+V / Cmd+V para pegarlo ahí.
  */
 
@@ -24,10 +24,10 @@ let picker: BrowserWindow | null = null
 let activeShortcut: string | null = null
 let idleTimer: ReturnType<typeof setTimeout> | null = null
 
-function rendererUrl(): { url?: string; file?: string } {
-  const dev = process.env['ELECTRON_RENDERER_URL']
-  return dev ? { url: `${dev}#snippet-picker` } : { file: path.join(__dirname, '../renderer/index.html') }
-}
+let page = { file: 'v2.html', hash: 'picker' }
+
+/** Atajo que quedó activo (null = lo usa otra app). */
+export const pickerShortcut = (): string | null => activeShortcut
 
 function createPicker(icon: NativeImage | string): BrowserWindow {
   const win = new BrowserWindow({
@@ -69,9 +69,9 @@ function createPicker(icon: NativeImage | string): BrowserWindow {
   win.on('closed', () => { if (picker === win) picker = null })
   win.webContents.on('will-navigate', (e) => e.preventDefault())
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-  const { url, file } = rendererUrl()
-  if (url) void win.loadURL(url)
-  else void win.loadFile(file!, { hash: 'snippet-picker' })
+  const dev = process.env['ELECTRON_RENDERER_URL']
+  if (dev) void win.loadURL(`${dev}/${page.file}#${page.hash}`)
+  else void win.loadFile(path.join(__dirname, '../renderer', page.file), { hash: page.hash })
   return win
 }
 
@@ -177,7 +177,8 @@ export async function pasteKeepingClipboard(text: string, delayMs: number): Prom
   return ok
 }
 
-export function registerSnippetPicker(ipcMain: IpcMain, icon: NativeImage | string): void {
+export function registerSnippetPicker(ipcMain: IpcMain, icon: NativeImage | string, classic: boolean): void {
+  if (classic) page = { file: 'index.html', hash: 'snippet-picker' }
   for (const accel of SHORTCUTS) {
     try {
       if (globalShortcut.register(accel, () => showPicker(icon))) {

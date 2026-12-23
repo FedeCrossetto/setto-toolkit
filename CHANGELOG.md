@@ -2,6 +2,16 @@
 
 Novedades de Setto por versión. Lo lee Ajustes → Acerca de → "Ver novedades".
 
+## 3.0.2 (sin publicar)
+
+### Nuevo
+- Textos guardados: Ctrl+Alt+V abre un buscador desde cualquier programa y Enter pega. También busca en lo copiado y en las capturas, transforma antes de pegar y pega varios en secuencia. Se administran en Portapapeles → Guardados.
+- Ajustes → Atajos: la lista de los que andan desde cualquier programa y dentro de Setto.
+- Ajustes → volumen de los sonidos: Bajo, Medio y Alto.
+
+### Correcciones
+- Los sonidos se oían demasiado bajo y el primero se podía perder.
+
 ## 3.0.1 (sin publicar)
 
 ### Nuevo

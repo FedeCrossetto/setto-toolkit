@@ -1,21 +1,25 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ClipboardText, DotsThree, FolderOpen, GearSix, HardDrives, Image, PushPin, TextAa, Trash, VideoCamera } from '@phosphor-icons/react'
+import { BookmarkSimple, ClipboardText, DotsThree, DownloadSimple, FolderOpen, GearSix, HardDrives, Image, Plus, TextAa, Trash, UploadSimple, VideoCamera } from '@phosphor-icons/react'
 import type { ClipView } from '../../../src/core/clip-utils'
 import type { CaptureFacets, CaptureQueryResult, CaptureSettings, VideoItem } from '../../../src/plugins/captures/types'
 import { formatBytes } from '../../../src/plugins/captures/videos-logic'
+import type { Snippet, SnippetLanguage } from '../../../src/plugins/snippets/types'
 import { call, errText } from '../../lib/ipc'
 import { usePoll } from '../../lib/hooks'
 import { plural } from '../../lib/format'
 import { clearIntent, useNav } from '../../lib/nav'
+import { askFor, loadSaved, markUsed, textOf, type Saved as SavedData } from '../../lib/saved'
 import { at, Button, Field, PageHeader, Stat, Switch, Tabs } from '../../ui'
 import { confirm, Modal } from '../../ui/modal'
 import { Menu, Select } from '../../ui/popover'
 import { toast, toastError, useHidden } from '../../ui/toast'
+import { FillModal } from './Fill'
 import { Images } from './Images'
+import { Editor, newDraft, Saved, type Draft } from './Saved'
 import { Texts } from './Texts'
 import { Videos } from './Videos'
 
-type Tab = 'text' | 'images' | 'videos'
+type Tab = 'text' | 'saved' | 'images' | 'videos'
 const TAB_KEY = 'setto2:clipboard-tab'
 
 export function Clipboard(): JSX.Element {
@@ -31,11 +35,21 @@ export function Clipboard(): JSX.Element {
   const [openShot, setOpenShot] = useState<string | null>(null)
   const [ticket, setTicket] = useState<string | null>(null)
   const [options, setOptions] = useState(false)
+  const [saved, setSaved] = useState<SavedData | null>(null)
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const [filling, setFilling] = useState<Snippet | null>(null)
 
   const loadClips = useCallback(() => { call<ClipView[]>('clipboard:history').then(setClips, () => setClips([])) }, [])
   const loadVideos = useCallback(() => { call<{ items: VideoItem[]; canTrim: boolean }>('videos:list').then((r) => { setVideos(r.items); setCanEdit(r.canTrim) }, () => setVideos([])) }, [])
   const loadFacets = useCallback(() => { call<CaptureQueryResult>('captures:query', { limit: 1 }).then((r) => { setFacets(r.facets); setSettings(r.settings) }, () => undefined) }, [])
+  const reloadSaved = useCallback(() => { loadSaved().then(setSaved, () => setSaved((s) => s ?? { snippets: [], collections: [] })) }, [])
   usePoll(loadClips, 1500)
+  // También se usan y se cuentan desde la ventanita de Ctrl+Alt+V.
+  usePoll(reloadSaved, 5000)
+  const finishCopy = useCallback((s: Snippet, text: string): void => {
+    navigator.clipboard.writeText(text).then(() => { toast('Copiado'); markUsed(s.id); setTimeout(reloadSaved, 300) }, toastError)
+  }, [reloadSaved])
+  const copySaved = useCallback((s: Snippet): void => { if (askFor(s).length) setFilling(s); else finishCopy(s, textOf(s)) }, [finishCopy])
   useEffect(() => {
     loadFacets(); loadVideos()
     const offs = [window.api.on('captures:changed', loadFacets), window.api.on('videos:changed', loadVideos)]
@@ -44,14 +58,23 @@ export function Clipboard(): JSX.Element {
   useEffect(() => {
     const it = intents.clipboard
     if (!it) return
-    if (it.action === 'text' || it.action === 'videos') setTab(it.action)
+    if (it.action.startsWith('saved-')) {
+      setTab('saved')
+      const p = it.payload as string | { content?: string; language?: SnippetLanguage } | undefined
+      if (it.action === 'saved-new') setDraft(newDraft(typeof p === 'object' ? p.content : '', typeof p === 'object' ? p.language : undefined))
+      else if (typeof p === 'string') loadSaved().then((d) => {
+        const s = d.snippets.find((x) => x.id === p)
+        if (s && it.action === 'saved-copy') copySaved(s)
+        else if (s) setDraft(s)
+      }, toastError)
+    } else if (it.action === 'text' || it.action === 'videos') setTab(it.action)
     else {
       setTab('images')
       if (it.action === 'capture' && typeof it.payload === 'string') setOpenShot(it.payload)
       if (it.action === 'ticket' && typeof it.payload === 'string') setTicket(it.payload)
     }
     clearIntent('clipboard')
-  }, [intents.clipboard])
+  }, [intents.clipboard, copySaved])
 
   const visible = (clips ?? []).filter((c) => !hidden.has(c.id))
   const pinned = visible.filter((c) => c.pinned).length
@@ -69,23 +92,33 @@ export function Clipboard(): JSX.Element {
     call('clipboard:clear').then(loadClips, toastError)
   }
 
+  const importSaved = (): void => {
+    call<{ ok: boolean }>('snippets:import').then((r) => { if (r.ok) { reloadSaved(); toast('Textos importados') } }, toastError)
+  }
+  const exportSaved = (): void => { call<{ ok: boolean }>('snippets:export').then((r) => { if (r.ok) toast('Textos exportados') }, toastError) }
+
   return (
     <div className="h-full flex flex-col gap-3 p-5">
       <PageHeader title="Portapapeles" subtitle="Todo lo que copiaste, capturaste o grabaste.">
-        <Menu trigger={(p) => <Button {...p} aria-label="Más opciones"><DotsThree size={17} weight="bold" /></Button>} items={[
+        <Menu trigger={(p) => <Button {...p} aria-label="Más opciones"><DotsThree size={17} weight="bold" /></Button>} items={tab === 'saved' ? [
+          { label: 'Importar textos…', icon: DownloadSimple, onClick: importSaved },
+          { label: 'Exportar textos…', icon: UploadSimple, disabled: !saved?.snippets.length, onClick: exportSaved },
+        ] : [
           { label: 'Abrir la carpeta de capturas', icon: FolderOpen, onClick: () => { call('captures:reveal').catch(toastError) } },
           { label: 'Opciones de guardado', icon: GearSix, onClick: () => setOptions(true) },
           null,
           { label: 'Vaciar los textos', icon: Trash, danger: true, disabled: visible.length === pinned, onClick: () => void clear() },
         ]} />
-        <Button variant="primary" icon={TextAa} onClick={() => void readImage()} title="Lee el texto de la imagen que tenés copiada">Leer texto de imagen</Button>
+        {tab === 'saved'
+          ? <Button variant="primary" icon={Plus} onClick={() => setDraft(newDraft())}>Texto nuevo</Button>
+          : <Button variant="primary" icon={TextAa} onClick={() => void readImage()} title="Lee el texto de la imagen que tenés copiada">Leer texto de imagen</Button>}
       </PageHeader>
 
       <section className="rise card p-3 flex flex-col gap-3 shrink-0" style={at(2)}>
-        <Tabs label="Tipo de contenido" value={tab} onChange={setTab} items={[{ id: 'text', label: 'Textos' }, { id: 'images', label: 'Capturas' }, { id: 'videos', label: 'Videos' }]} />
+        <Tabs label="Tipo de contenido" value={tab} onChange={setTab} items={[{ id: 'text', label: 'Copiados' }, { id: 'saved', label: 'Guardados' }, { id: 'images', label: 'Capturas' }, { id: 'videos', label: 'Videos' }]} />
         <div className="grid grid-cols-4 gap-2.5">
-          <Stat icon={ClipboardText} label="Textos" value={visible.length} i={3} onClick={() => setTab('text')} />
-          <Stat icon={PushPin} label="Textos fijados" value={pinned} i={4} />
+          <Stat icon={ClipboardText} label="Copiados" value={visible.length} i={3} onClick={() => setTab('text')} />
+          <Stat icon={BookmarkSimple} label="Guardados" value={saved?.snippets.filter((s) => !hidden.has(s.id)).length ?? 0} i={4} onClick={() => setTab('saved')} />
           <Stat icon={Image} label="Capturas" value={facets?.count ?? 0} i={5} onClick={() => setTab('images')} />
           {tab === 'videos'
             ? <Stat icon={VideoCamera} label="Espacio de videos" value={(videos ?? []).reduce((n, v) => n + v.size, 0)} format={formatBytes} i={6} />
@@ -94,10 +127,13 @@ export function Clipboard(): JSX.Element {
       </section>
 
       <section className="rise card p-3 flex-1 min-h-72 flex flex-col gap-2.5" style={at(5)}>
-        {tab === 'text' && <Texts items={visible} loaded={clips !== null} reload={loadClips} />}
+        {tab === 'text' && <Texts items={visible} loaded={clips !== null} reload={loadClips} onSave={(text, language) => setDraft(newDraft(text, language))} />}
+        {tab === 'saved' && <Saved data={saved} reload={reloadSaved} onEdit={setDraft} onCopy={copySaved} />}
         {tab === 'images' && <Images facets={facets} openId={openShot} onOpen={setOpenShot} ticket={ticket} onTicket={setTicket} />}
         {tab === 'videos' && <Videos items={videos} canEdit={canEdit} reload={loadVideos} />}
       </section>
+      {draft && <Editor draft={draft} data={saved} onClose={() => setDraft(null)} onSaved={reloadSaved} />}
+      {filling && <FillModal s={filling} onClose={() => setFilling(null)} onDone={(text) => { finishCopy(filling, text); setFilling(null) }} />}
       {settings && <Options open={options} settings={settings} onClose={() => setOptions(false)} onSaved={setSettings} />}
     </div>
   )

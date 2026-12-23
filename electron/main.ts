@@ -13,13 +13,13 @@ import { loadPlugins } from './core/plugin-loader'
 import { ipcMain } from 'electron'
 import { registerFileAssociations, getFileArgFromArgv } from './core/file-associations'
 import { logger } from './core/logger'
-import { setupQuickCapture, teardownQuickCapture } from './core/quick-capture'
+import { quickCaptureShortcut, setupQuickCapture, teardownQuickCapture } from './core/quick-capture'
 import { registerNotifications } from './core/notifications'
-import { registerSnippetPicker, teardownSnippetPicker } from './core/snippet-picker'
+import { pickerShortcut, registerSnippetPicker, teardownSnippetPicker } from './core/snippet-picker'
 import { registerClipboardHistory, teardownClipboardHistory } from './core/clipboard-history'
-import { registerClipboardActions, teardownClipboardActions } from './core/clipboard-actions'
+import { clipboardShortcuts, registerClipboardActions, teardownClipboardActions } from './core/clipboard-actions'
 import { closeStartupSplash, showStartupSplash } from './core/startup-splash'
-import { destroyDock, registerDock } from './core/dock'
+import { destroyDock, dockShortcut, registerDock } from './core/dock'
 import { registerBackup } from './core/backup-service'
 import { registerCaptureScheme } from './plugins/captures/handlers'
 import { installIpcGuard } from './core/ipc-guard'
@@ -513,14 +513,18 @@ app.whenReady().then(() => {
   // Global quick capture (Ctrl+Shift+Space) + tray icon
   setupQuickCapture(liveWindow, getWindowIcon())
 
-  // Notificaciones nativas + selector global de snippets (Ctrl+Alt+V)
+  // Notificaciones nativas + textos guardados desde cualquier app (Ctrl+Alt+V)
   registerNotifications(ipcMain, liveWindow, getWindowIcon())
-  // El selector de snippets sólo existe con el diseño anterior.
-  if (CLASSIC_UI) registerSnippetPicker(ipcMain, getWindowIcon())
+  registerSnippetPicker(ipcMain, getWindowIcon(), CLASSIC_UI)
   registerClipboardHistory(ipcMain, () => settings.get('app.clipboard_history') !== '0')
   registerClipboardActions(ipcMain)
   // Barra flotante a la derecha (Ajustes → Escritorio)
   registerDock(ipcMain, settings, getWindowIcon(), liveWindow, CLASSIC_UI)
+  // Los atajos que quedaron activos de verdad (cada uno tiene suplentes por si otra app lo usa).
+  ipcMain.handle('app:shortcuts', () => {
+    const all = { widget: dockShortcut(), note: quickCaptureShortcut(), saved: pickerShortcut(), ...clipboardShortcuts() }
+    return Object.fromEntries(Object.entries(all).map(([k, v]) => [k, v?.replace('CommandOrControl', process.platform === 'darwin' ? 'Cmd' : 'Ctrl') ?? null]))
+  })
   registerBackup(ipcMain, db)
   registerRemoteImage(ipcMain, (url, init) => net.fetch(url, init))
 

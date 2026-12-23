@@ -16,6 +16,7 @@ import { logger } from './logger'
 const NEXT_SHORTCUTS = ['CommandOrControl+Alt+Shift+V', 'CommandOrControl+Alt+B']
 const OCR_SHORTCUTS = ['CommandOrControl+Alt+T', 'CommandOrControl+Alt+O']
 const active: Record<'next' | 'ocr', string | null> = { next: null, ocr: null }
+export const clipboardShortcuts = (): Readonly<typeof active> => active
 
 const notify = (title: string, body = ''): void => {
   if (Notification.isSupported()) new Notification({ title, body, silent: true }).show()

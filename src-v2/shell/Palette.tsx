@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowsLeftRight, ClipboardText, Database, File, Image, Lock, MagnifyingGlass, Moon, Notebook, Plus, Sun, TerminalWindow, User, Wallet, type Icon } from '@phosphor-icons/react'
+import { ArrowsLeftRight, BookmarkSimple, ClipboardText, Database, File, Image, Lock, MagnifyingGlass, Moon, Notebook, Plus, Sun, TerminalWindow, User, Wallet, type Icon } from '@phosphor-icons/react'
 import { filterCredentials, loadCredentials, rankCredentials } from '../../src/plugins/credentials/data'
 import type { Credential } from '../../src/plugins/credentials/types'
 import type { ClipSearchItem, ClipSearchResult } from '../../src/plugins/captures/clip-search'
@@ -10,11 +10,13 @@ import type { NoteMeta } from '../../src/plugins/notes/types'
 import type { QueryFavorite, QueryTabsState } from '../../src/plugins/sql-runner/types'
 import { rank, type Used } from '../../src/plugins/terminal/memory'
 import type { GastosCacheState, Servicio } from '../../src/plugins/gastos/types'
+import type { Snippet } from '../../src/plugins/snippets/types'
 import { call } from '../lib/ipc'
 import { useDebounced } from '../lib/hooks'
 import { ago } from '../lib/format'
 import { go } from '../lib/nav'
 import { isDark, toggleDark } from '../lib/look'
+import { askFor, listSaved, loadSaved, markUsed, oneLine, textOf, titleOf } from '../lib/saved'
 import { usePop } from '../lib/sound'
 import { copySecret } from '../modules/passwords/copy'
 import { cx } from '../ui'
@@ -42,6 +44,7 @@ function Panel({ onClose }: { onClose: () => void }): JSX.Element {
   const [noteHits, setNoteHits] = useState<string[]>([])
   const [files, setFiles] = useState<RecentFile[]>([])
   const [services, setServices] = useState<Servicio[]>([])
+  const [saved, setSaved] = useState<Snippet[]>([])
   const [dirs] = useState(terminalFolders)
   const [clips, setClips] = useState<ClipSearchItem[]>([])
   const listRef = useRef<HTMLDivElement>(null)
@@ -50,6 +53,7 @@ function Panel({ onClose }: { onClose: () => void }): JSX.Element {
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null
     loadCredentials().then(setCreds, () => undefined)
+    loadSaved().then((d) => setSaved(d.snippets), () => undefined)
     call<RecentFile[]>('editor:recent-get').then(setFiles, () => undefined)
     call<GastosCacheState>('gastos:cache-get').then((c) => setServices((c.data?.servicios ?? []).filter((x) => x.activo)), () => undefined)
     call<NoteMeta[]>('notes:list').then(setNotes, () => undefined)
@@ -74,6 +78,7 @@ function Panel({ onClose }: { onClose: () => void }): JSX.Element {
       { id: 'a-compare', group: 'Acciones', label: 'Comparar archivos', icon: ArrowsLeftRight, run: () => go('editor', 'compare') },
       { id: 'a-note', group: 'Acciones', label: 'Nueva nota', icon: Plus, run: () => go('notes', 'new') },
       { id: 'a-today', group: 'Acciones', label: 'Nota de hoy', icon: Notebook, run: () => go('notes', 'today') },
+      { id: 'a-saved', group: 'Acciones', label: 'Guardar un texto', icon: BookmarkSimple, run: () => go('clipboard', 'saved-new') },
       { id: 'a-key', group: 'Acciones', label: 'Nueva clave', icon: Plus, run: () => go('passwords', 'new') },
       { id: 'a-sql', group: 'Acciones', label: 'Nueva consulta', icon: Plus, run: () => go('sql', 'open-sql', { sql: '' }) },
       { id: 'a-pay', group: 'Acciones', label: 'Cargar un pago', icon: Wallet, run: () => go('expenses', 'pay') },
@@ -85,6 +90,12 @@ function Panel({ onClose }: { onClose: () => void }): JSX.Element {
     for (const { item: c } of rankCredentials(filterCredentials(creds, q), q, 5)) {
       if (c.hasPassword) out.push({ id: `p-${c.id}`, group: 'Claves', label: c.nombre, detail: c.usuario, hint: 'Copiar contraseña', icon: Lock, run: () => void copySecret(c, 'password') })
       else if (c.usuario) out.push({ id: `u-${c.id}`, group: 'Claves', label: c.nombre, detail: c.usuario, hint: 'Copiar usuario', icon: User, run: () => void copySecret(c, 'username') })
+    }
+    for (const s of listSaved(saved, q).slice(0, 5)) {
+      out.push({
+        id: `s-${s.id}`, group: 'Textos guardados', label: titleOf(s), detail: oneLine(textOf(s), 90), hint: 'Copiar', icon: BookmarkSimple,
+        run: () => { if (askFor(s).length) go('clipboard', 'saved-copy', s.id); else navigator.clipboard.writeText(textOf(s)).then(() => { toast('Copiado'); markUsed(s.id) }, toastError) },
+      })
     }
     for (const f of files.filter((x) => hit(x.name)).slice(0, 5)) {
       out.push({ id: `f-${f.path}`, group: 'Archivos', label: f.name, detail: f.path, icon: File, run: () => go('editor', 'open', f.path) })
@@ -110,7 +121,7 @@ function Panel({ onClose }: { onClose: () => void }): JSX.Element {
     }
     out.push(...actions.filter((a) => hit(a.label)))
     return out
-  }, [q, creds, files, notes, noteHits, queries, services, clips])
+  }, [q, creds, saved, files, notes, noteHits, queries, services, clips])
 
   useEffect(() => setSel(0), [q])
   const current = Math.min(sel, items.length - 1)
