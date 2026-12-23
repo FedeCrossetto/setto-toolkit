@@ -110,7 +110,7 @@ export function play(s: Sound): void {
 export function clickSounds(): () => void {
   let held = false
   const down = (e: PointerEvent): void => {
-    const el = e.button === 0 && (e.target as Element).closest?.('.btn, nav button, [role=tab], [role=switch], [role=menuitem], [role=option]')
+    const el = e.button === 0 && (e.target as Element).closest?.('.btn, nav button, [role=tab], [role=switch], [role=menuitem], [role=option], [role=radio]')
     held = !!el && !el.hasAttribute('disabled')
     if (held) play('press')
   }

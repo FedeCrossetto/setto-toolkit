@@ -3,9 +3,9 @@ import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/inter/opsz.css'
 import '../src/styles/fonts.css'
 import './styles.css'
-import { applyTheme } from './lib/theme'
+import { applyLook } from './lib/look'
 
-applyTheme()
+applyLook()
 
 // Errores fuera del render: al registro de main (app.log).
 const report = (kind: string, e: unknown): void => {

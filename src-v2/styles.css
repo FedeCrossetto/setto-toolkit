@@ -1,15 +1,15 @@
 /*
  * Setto v2 — sistema visual.
  * Gris muy claro de fondo, tarjetas blancas, un solo botón oscuro por pantalla y color
- * sólo para lo que pide atención (error, clave débil, producción). Los componentes usan estos tokens: para cambiar el tono de la app
- * alcanza con tocar :root / .dark.
+ * sólo para lo que pide atención (error, clave débil, producción). Los componentes usan estos tokens, y cada tema
+ * (Ajustes) es un juego de valores: ver `lib/look.ts`.
  */
 @import "tailwindcss" source(none);
 @source "./";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-:root {
+:root, .light {
   --canvas: #f3f3f3;
   --side: #fbfbfb;
   --card: #ffffff;
@@ -70,6 +70,28 @@
   color-scheme: dark;
 }
 
+/* Los demás temas cambian sólo los neutros: los colores de aviso son los de su base clara u oscura. */
+[data-theme='arena'] {
+  --canvas: #f3efe8; --side: #fbf8f3; --card: #fffefb; --well: #f6f2ea; --hover: #f5f0e8;
+  --line: #eae4d9; --line-strong: #dcd4c6; --ink: #27221b; --ink-2: #625a4e; --ink-3: #776d5f;
+  --btn-from: #453d32; --btn-to: #2a241c; --btn-ink: #fffefb; --scrim: rgb(238 232 222 / 0.62);
+}
+[data-theme='niebla'] {
+  --canvas: #edf1f5; --side: #f9fbfc; --card: #ffffff; --well: #f1f5f8; --hover: #f0f4f8;
+  --line: #e2e8ee; --line-strong: #d2dae2; --ink: #17202b; --ink-2: #505c6a; --ink-3: #667280;
+  --btn-from: #334155; --btn-to: #1b2635; --btn-ink: #ffffff; --scrim: rgb(228 235 242 / 0.62);
+}
+[data-theme='medianoche'] {
+  --canvas: #11151c; --side: #0c1016; --card: #181d26; --well: #202733; --hover: #212835;
+  --line: #262e3b; --line-strong: #364050; --ink: #e6ebf2; --ink-2: #a2adbb; --ink-3: #828e9e;
+  --btn-from: #f0f4fa; --btn-to: #d3dbe6; --btn-ink: #11151c; --scrim: rgb(8 11 16 / 0.62);
+}
+[data-theme='cafe'] {
+  --canvas: #191613; --side: #13100e; --card: #221e1a; --well: #2b2621; --hover: #2c2722;
+  --line: #332d27; --line-strong: #453d35; --ink: #f0eae2; --ink-2: #b5aba0; --ink-3: #978c80;
+  --btn-from: #f8f2ea; --btn-to: #e0d6c9; --btn-ink: #1a1613; --scrim: rgb(14 12 10 / 0.62);
+}
+
 @theme inline {
   --color-canvas: var(--canvas);
   --color-side: var(--side);
@@ -89,8 +111,8 @@
   --color-amber-soft: var(--amber-soft);
   --color-red: var(--red);
   --color-red-soft: var(--red-soft);
-  --font-sans: 'Inter Variable', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+  --font-sans: var(--ui-font, 'Inter Variable'), 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: var(--code-font, 'JetBrains Mono'), ui-monospace, Consolas, monospace;
   --shadow-card: var(--shadow-card);
   --shadow-pop: var(--shadow-pop);
   --shadow-modal: var(--shadow-modal);
@@ -196,6 +218,9 @@
   *, ::before, ::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }
 }
 
+/* Ajustes → Animaciones apagadas */
+.calm *, .calm ::before, .calm ::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }
+
 /* Notas: el editor y la lectura comparten medidas, así al cambiar de modo el texto casi no se mueve. */
 .writer { flex: 1; display: flex; flex-direction: column; }
 .writer .cm-editor { flex: 1; background: transparent; font-size: 14px; }
@@ -236,7 +261,7 @@
 
 /* Código: Consultas SQL y Editor */
 .code { height: 100%; }
-.code .cm-editor { height: 100%; background: transparent; font-size: 13px; }
+.code .cm-editor { height: 100%; background: transparent; font-size: var(--code-size, 13px); }
 .code .cm-editor.cm-focused { outline: none; }
 .code .cm-scroller { font-family: var(--font-mono); line-height: 1.6; }
 .code .cm-content { caret-color: var(--ink); padding: 10px 0; }
@@ -266,7 +291,7 @@
 
 /* Comparar: rojo lo que está sólo a la izquierda, verde lo de la derecha. */
 .cmp .cm-foldGutter { display: none !important; }
-.cmp .cm-scroller { overflow-x: scroll; line-height: 21px; } /* = LH en CompareView */
+.cmp .cm-scroller { overflow-x: scroll; line-height: var(--code-line, 21px); } /* = codeLine() en CompareView */
 .cmp .cm-diff-a { background: color-mix(in srgb, var(--red) 9%, transparent) !important; }
 .cmp .cm-diff-b { background: color-mix(in srgb, var(--green) 10%, transparent) !important; }
 .cmp .cm-word-a { border-radius: 2px; background: color-mix(in srgb, var(--red) 24%, transparent); }

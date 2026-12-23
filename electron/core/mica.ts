@@ -60,7 +60,7 @@ function apply(w: BrowserWindow | null, settings: SettingsService): void {
   if (!w || w.isDestroyed() || !micaSupported()) return
   const on = micaActive(settings)
   w.setBackgroundMaterial(on ? 'mica' : 'none')
-  w.setBackgroundColor(on ? '#00000000' : SOLID[appDark(settings) ? 'dark' : 'light'])
+  w.setBackgroundColor(on ? '#00000000' : SOLID[(appDark(settings) ?? nativeTheme.shouldUseDarkColors) ? 'dark' : 'light'])
 }
 
 export function registerMica(ipcMain: IpcMain, settings: SettingsService, getWin: () => BrowserWindow | null): void {
@@ -74,8 +74,9 @@ export function registerMica(ipcMain: IpcMain, settings: SettingsService, getWin
     return state()
   })
   // El claro/oscuro de la app: se guarda (para la próxima apertura) y decide si Mica va.
-  ipcMain.on('app:theme', (_e, dark: unknown) => {
-    const next = dark === true ? 'dark' : 'light'
+  // `follow`: la app sigue a Windows; con el tema fijo, la ventana ya no se entera de sus cambios.
+  ipcMain.on('app:theme', (_e, dark: unknown, follow: unknown) => {
+    const next = follow === true ? 'system' : dark === true ? 'dark' : 'light'
     if (settings.get(THEME_KEY) === next) return
     settings.set(THEME_KEY, next)
     nativeTheme.themeSource = next

@@ -12,8 +12,8 @@ import { call } from '../lib/ipc'
 import { useDebounced } from '../lib/hooks'
 import { ago } from '../lib/format'
 import { go } from '../lib/nav'
+import { isDark, toggleDark } from '../lib/look'
 import { usePop } from '../lib/sound'
-import { isDark, setTheme } from '../lib/theme'
 import { copySecret } from '../modules/passwords/copy'
 import { cx } from '../ui'
 import { toast, toastError } from '../ui/toast'
@@ -66,7 +66,7 @@ function Panel({ onClose }: { onClose: () => void }): JSX.Element {
       { id: 'a-today', group: 'Acciones', label: 'Nota de hoy', icon: Notebook, run: () => go('notes', 'today') },
       { id: 'a-key', group: 'Acciones', label: 'Nueva clave', icon: Plus, run: () => go('passwords', 'new') },
       { id: 'a-sql', group: 'Acciones', label: 'Nueva consulta', icon: Plus, run: () => go('sql', 'open-sql', { sql: '' }) },
-      { id: 'a-theme', group: 'Acciones', label: isDark() ? 'Pasar a claro' : 'Pasar a oscuro', icon: isDark() ? Sun : Moon, run: () => setTheme(isDark() ? 'light' : 'dark') },
+      { id: 'a-theme', group: 'Acciones', label: isDark() ? 'Pasar a claro' : 'Pasar a oscuro', icon: isDark() ? Sun : Moon, run: toggleDark },
     ]
     if (!t) return [...out, ...actions]
     for (const { item: c } of rankCredentials(filterCredentials(creds, q), q, 5)) {

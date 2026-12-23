@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-export type ModuleId = 'home' | 'clipboard' | 'passwords' | 'sql' | 'notes' | 'editor'
+export type ModuleId = 'home' | 'clipboard' | 'passwords' | 'sql' | 'notes' | 'editor' | 'settings'
 
 /** Pedido puntual al abrir un módulo ("nueva clave", "abrí este SQL"…). */
 export interface Intent { action: string; payload?: unknown; at: number }
@@ -8,7 +8,7 @@ export interface Intent { action: string; payload?: unknown; at: number }
 interface NavState { module: ModuleId; intents: Partial<Record<ModuleId, Intent>> }
 
 const KEY = 'setto2:module'
-const IDS: ModuleId[] = ['home', 'clipboard', 'passwords', 'sql', 'notes', 'editor']
+const IDS: ModuleId[] = ['home', 'clipboard', 'passwords', 'sql', 'notes', 'editor', 'settings']
 const saved = localStorage.getItem(KEY) as ModuleId | null
 
 let state: NavState = { module: saved && IDS.includes(saved) ? saved : 'home', intents: {} }
@@ -31,7 +31,7 @@ export function clearIntent(module: ModuleId): void {
 }
 
 /** Módulos del motor que tienen pantalla en la v2. */
-const HERE: Record<string, ModuleId> = { dashboard: 'home', captures: 'clipboard', credentials: 'passwords', 'sql-runner': 'sql', notes: 'notes', 'file-editor': 'editor', 'smart-diff': 'editor' }
+const HERE: Record<string, ModuleId> = { dashboard: 'home', captures: 'clipboard', credentials: 'passwords', 'sql-runner': 'sql', notes: 'notes', 'file-editor': 'editor', 'smart-diff': 'editor', settings: 'settings' }
 
 /** Abre un módulo por su id del motor. Lo que la v2 todavía no tiene, no hace nada. */
 export function openPlugin(a: { pluginId: string; action?: string; payload?: unknown }): void {

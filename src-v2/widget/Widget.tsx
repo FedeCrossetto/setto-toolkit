@@ -9,6 +9,7 @@ import type { Credential } from '../../src/plugins/credentials/types'
 import { ago } from '../lib/format'
 import { useDebounced } from '../lib/hooks'
 import { call, errText } from '../lib/ipc'
+import { useLook } from '../lib/look'
 import { play } from '../lib/sound'
 import { Logo } from '../modules/passwords/Logo'
 import { at, cx, IconButton, Mark, Tabs } from '../ui'
@@ -54,6 +55,7 @@ function useDrag() {
 }
 
 export function Widget(): JSX.Element | null {
+  const { motion: moves } = useLook()
   const [st, setSt] = useState<DockState | null>(null)
   useEffect(() => {
     call<DockState>('dock:state').then(setSt, () => undefined)
@@ -61,7 +63,7 @@ export function Widget(): JSX.Element | null {
   }, [])
   if (!st) return null
   return (
-    <MotionConfig reducedMotion="user">
+    <MotionConfig reducedMotion={moves ? 'user' : 'always'}>
       <AnimatePresence initial={false}>
         {st.expanded ? <Panel key="panel" st={st} /> : <Tile key="tile" top={st.pad.top} />}
       </AnimatePresence>

@@ -3,6 +3,7 @@ import { MotionConfig } from 'framer-motion'
 import { ActiveContext } from './lib/hooks'
 import { go, openPlugin, useNav, type ModuleId } from './lib/nav'
 import { call } from './lib/ipc'
+import { sizeShortcuts, useLook } from './lib/look'
 import { clickSounds } from './lib/sound'
 import { Header } from './shell/Header'
 import { MODULES } from './shell/modules'
@@ -22,13 +23,16 @@ const VIEWS: Record<ModuleId, React.LazyExoticComponent<() => JSX.Element>> = {
   sql: lazy(() => import('./modules/sql/Sql').then((m) => ({ default: m.Sql }))),
   editor: lazy(() => import('./modules/editor/Editor').then((m) => ({ default: m.Editor }))),
   notes: lazy(() => import('./modules/notes/Notes').then((m) => ({ default: m.Notes }))),
+  settings: lazy(() => import('./modules/settings/Settings').then((m) => ({ default: m.Settings }))),
 }
 const NARROW_KEY = 'setto2:sidebar'
 
 export function App(): JSX.Element {
   const { module } = useNav()
   useReminderAlarm()
+  const { motion } = useLook()
   useEffect(clickSounds, [])
+  useEffect(sizeShortcuts, [])
   const [seen, setSeen] = useState<ModuleId[]>([module])
   const [palette, setPalette] = useState(false)
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(NARROW_KEY) === '1')
@@ -43,6 +47,7 @@ export function App(): JSX.Element {
       const m = MODULES[Number(e.key) - 1]
       if (k === 'k') { e.preventDefault(); setPalette((v) => !v) }
       else if (k === 'b') { e.preventDefault(); setCollapsed((v) => !v) }
+      else if (k === ',') { e.preventDefault(); go('settings') }
       else if (m) { e.preventDefault(); go(m.id) }
     }
     window.addEventListener('keydown', key)
@@ -71,7 +76,7 @@ export function App(): JSX.Element {
   }, [])
 
   return (
-    <MotionConfig reducedMotion="user">
+    <MotionConfig reducedMotion={motion ? 'user' : 'always'}>
       <div className="h-full flex bg-canvas">
         <Sidebar collapsed={collapsed} onToggle={() => setCollapsed((v) => !v)} />
         <div className="flex-1 min-w-0 flex flex-col">

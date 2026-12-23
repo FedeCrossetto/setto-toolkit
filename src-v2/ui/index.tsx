@@ -33,8 +33,8 @@ export const IconButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTM
 export function PageHeader({ title, subtitle, children }: { title: string; subtitle: string; children?: ReactNode }): JSX.Element {
   return (
     <header className="rise flex items-center gap-2 flex-wrap shrink-0">
-      <div className="min-w-0 flex-1">
-        <h1 className="text-[17px] leading-6 font-semibold tracking-[-0.012em]">{title}</h1>
+      <div className="min-w-36 flex-1">
+        <h1 className="truncate text-[17px] leading-6 font-semibold tracking-[-0.012em]">{title}</h1>
         <p className="text-ink-3 truncate">{subtitle}</p>
       </div>
       {children}
@@ -150,7 +150,7 @@ export function Empty({ icon: I, title, text, children }: { icon: Icon; title: s
       <span className="grid place-items-center w-10 h-10 mb-2 rounded-[10px] bg-well text-ink-2"><I size={19} /></span>
       <p className="font-medium text-[14px]">{title}</p>
       {text && <p className="text-ink-3 max-w-sm">{text}</p>}
-      {children && <div className="mt-3 flex gap-2">{children}</div>}
+      {children && <div className="mt-3 flex flex-wrap justify-center gap-2">{children}</div>}
     </div>
   )
 }

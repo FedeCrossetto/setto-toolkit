@@ -25,7 +25,7 @@ export function useDebounced<T>(value: T, ms: number): T {
   return v
 }
 
-const calm = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+const calm = (): boolean => document.documentElement.classList.contains('calm') || window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** Número que sube hasta su valor (para los totales). */
 export function useCountUp(target: number, ms = 600): number {

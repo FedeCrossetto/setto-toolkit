@@ -6,6 +6,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowsLeftRight, ArrowUp, Check, Fold
 import { copyChunk, diffChunks, diffInline, type Chunk } from '../../../src/plugins/file-editor/compare'
 import { plural } from '../../lib/format'
 import { useActive } from '../../lib/hooks'
+import { codeLine, useLook } from '../../lib/look'
 import { play } from '../../lib/sound'
 import { cx, IconButton } from '../../ui'
 import { Menu, Select } from '../../ui/popover'
@@ -16,8 +17,6 @@ import { parts, wrapExt } from './setup'
 
 type Side = 'a' | 'b'
 const PAD = 10
-/** Alto de línea fijo en la comparación (`.cmp` en styles.css): así los huecos miden justo lo que falta. */
-const LH = 21
 /** Hasta este largo se marcan las palabras que cambian; en tramos enormes alcanza con la línea. */
 const INLINE_LINES = 400
 const INLINE_CHARS = 2000
@@ -39,7 +38,7 @@ class Gap extends WidgetType {
 const LINE = { a: Decoration.line({ class: 'cm-diff-a' }), b: Decoration.line({ class: 'cm-diff-b' }) }
 const WORD = { a: Decoration.mark({ class: 'cm-word-a' }), b: Decoration.mark({ class: 'cm-word-b' }) }
 
-function decorate(doc: Text, other: Text, side: Side, chunks: Chunk[]): DecorationSet {
+function decorate(doc: Text, other: Text, side: Side, chunks: Chunk[], LH: number): DecorationSet {
   const o: Side = side === 'a' ? 'b' : 'a'
   const out = new RangeSetBuilder<Decoration>()
   for (const c of chunks) {
@@ -76,6 +75,8 @@ const opts = { ignoreSpace: false, ignoreCase: false }
 
 function Pair({ c, a, b }: { c: Compare; a: Doc; b: Doc }): JSX.Element {
   const active = useActive()
+  /** Alto de línea fijo en la comparación (`.cmp` en styles.css): así los huecos miden justo lo que falta. */
+  const LH = codeLine(useLook().code)
   const [views, setViews] = useState<{ a: EditorView | null; b: EditorView | null }>({ a: null, b: null })
   const [chunks, setChunks] = useState<Chunk[] | null>(null)
   const [o, setO] = useState(opts)
@@ -98,14 +99,14 @@ function Pair({ c, a, b }: { c: Compare; a: Doc; b: Doc }): JSX.Element {
     if (!views.a || !views.b) return
     const run = (): void => {
       const list = diffChunks(textA.toJSON(), textB.toJSON(), o)
-      views.a!.dispatch({ effects: setDeco.of(decorate(textA, textB, 'a', list)) })
-      views.b!.dispatch({ effects: setDeco.of(decorate(textB, textA, 'b', list)) })
+      views.a!.dispatch({ effects: setDeco.of(decorate(textA, textB, 'a', list, LH)) })
+      views.b!.dispatch({ effects: setDeco.of(decorate(textB, textA, 'b', list, LH)) })
       setChunks((prev) => { if (prev?.length && !list.length) play('done'); return list })
     }
     if (!jumped.current) { run(); return }
     const t = setTimeout(run, 140)
     return () => clearTimeout(t)
-  }, [textA, textB, o, views])
+  }, [textA, textB, o, views, LH])
 
   /** Fila de cada diferencia contando los huecos: es la misma de los dos lados. */
   const rows = useMemo(() => {
@@ -143,7 +144,7 @@ function Pair({ c, a, b }: { c: Compare; a: Doc; b: Doc }): JSX.Element {
     for (const [v, at] of [[views.a, k.a[0]], [views.b, k.b[0]]] as const) v.dispatch({ selection: { anchor: v.state.doc.line(Math.min(at + 1, v.state.doc.lines)).from } })
     const s = views.a.scrollDOM
     s.scrollTop = Math.max(0, r.row * LH + PAD - Math.max(40, (s.clientHeight - r.size * LH) / 2))
-  }, [rows, chunks, views])
+  }, [rows, chunks, views, LH])
   // Al abrir, la primera diferencia ya está a la vista.
   useEffect(() => {
     if (jumped.current || !chunks || !views.a) return
