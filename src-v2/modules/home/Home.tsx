@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowRight, ClipboardText, Database, Image, Key, Lock, Notebook, Plus } from '@phosphor-icons/react'
+import { ArrowRight, ClipboardText, Database, Image, Key, Lock, Notebook, Plus, Wallet } from '@phosphor-icons/react'
 import { credentialsApi, loadLocalCredentialList } from '../../../src/plugins/credentials/data'
 import type { Credential } from '../../../src/plugins/credentials/types'
 import type { ClipView } from '../../../src/core/clip-utils'
@@ -7,11 +7,13 @@ import { KIND_LABEL } from '../../../src/core/clip-actions'
 import { captureUrl, thumbUrl, type CaptureLite, type CaptureQueryResult } from '../../../src/plugins/captures/types'
 import type { QueryHistoryEntry } from '../../../src/plugins/sql-runner/types'
 import { call } from '../../lib/ipc'
-import { ago, ms } from '../../lib/format'
+import { fmtMoney } from '../../../src/plugins/gastos/format'
+import { ago, ms, plural } from '../../lib/format'
 import { usePoll } from '../../lib/hooks'
 import { go } from '../../lib/nav'
 import { at, Button, Chip, PageHeader, Stat } from '../../ui'
 import { toast, toastError, useHidden } from '../../ui/toast'
+import { useDue } from '../expenses/reminders'
 import { copySecret } from '../passwords/copy'
 import { Logo } from '../passwords/Logo'
 
@@ -19,6 +21,7 @@ const hello = (h: number): string => (h < 6 ? 'Buenas noches' : h < 13 ? 'Buen d
 
 export function Home(): JSX.Element {
   const hidden = useHidden()
+  const due = useDue()
   const [clips, setClips] = useState<ClipView[]>([])
   const [shots, setShots] = useState<CaptureQueryResult | null>(null)
   const [keys, setKeys] = useState(0)
@@ -52,6 +55,15 @@ export function Home(): JSX.Element {
         <Stat icon={Key} label="Claves" value={keys} i={5} onClick={() => go('passwords')} />
         <Stat icon={Database} label="Consultas hoy" value={today} i={6} onClick={() => go('sql')} />
       </section>
+
+      {due && due.count > 0 && (
+        <button type="button" onClick={() => go('expenses', 'due')} style={at(4)} className="rise card flex items-center gap-2.5 h-11 px-4 text-left hover:bg-hover transition-colors">
+          <Wallet size={15} className="text-ink-2" />
+          <span className="flex-1 truncate">{due.count === 1 ? 'Falta pagar 1 servicio' : `Falta pagar ${plural(due.count, 'servicio', 'servicios')}`} este mes{due.total > 0 && <span className="text-ink-3">, unos {fmtMoney(due.total)}</span>}</span>
+          {due.soon > 0 && <Chip tone="amber">{due.soon === 1 ? '1 por vencer' : `${due.soon} por vencer`}</Chip>}
+          <ArrowRight size={12} className="text-ink-3" />
+        </button>
+      )}
 
       <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-3">
         <Panel title="Últimos copiados" i={5} onMore={() => go('clipboard', 'text')}>

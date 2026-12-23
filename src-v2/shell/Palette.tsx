@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowsLeftRight, ClipboardText, Database, File, Image, Lock, MagnifyingGlass, Moon, Notebook, Plus, Sun, User, type Icon } from '@phosphor-icons/react'
+import { ArrowsLeftRight, ClipboardText, Database, File, Image, Lock, MagnifyingGlass, Moon, Notebook, Plus, Sun, User, Wallet, type Icon } from '@phosphor-icons/react'
 import { filterCredentials, loadCredentials, rankCredentials } from '../../src/plugins/credentials/data'
 import type { Credential } from '../../src/plugins/credentials/types'
 import type { ClipSearchItem, ClipSearchResult } from '../../src/plugins/captures/clip-search'
 import type { RecentFile } from '../../src/plugins/file-editor/types'
 import type { NoteMeta } from '../../src/plugins/notes/types'
 import type { QueryFavorite, QueryTabsState } from '../../src/plugins/sql-runner/types'
+import type { GastosCacheState, Servicio } from '../../src/plugins/gastos/types'
 import { call } from '../lib/ipc'
 import { useDebounced } from '../lib/hooks'
 import { ago } from '../lib/format'
@@ -34,6 +35,7 @@ function Panel({ onClose }: { onClose: () => void }): JSX.Element {
   const [notes, setNotes] = useState<NoteMeta[]>([])
   const [noteHits, setNoteHits] = useState<string[]>([])
   const [files, setFiles] = useState<RecentFile[]>([])
+  const [services, setServices] = useState<Servicio[]>([])
   const [clips, setClips] = useState<ClipSearchItem[]>([])
   const listRef = useRef<HTMLDivElement>(null)
   const term = useDebounced(q.trim(), 120)
@@ -42,6 +44,7 @@ function Panel({ onClose }: { onClose: () => void }): JSX.Element {
     const before = document.activeElement as HTMLElement | null
     loadCredentials().then(setCreds, () => undefined)
     call<RecentFile[]>('editor:recent-get').then(setFiles, () => undefined)
+    call<GastosCacheState>('gastos:cache-get').then((c) => setServices((c.data?.servicios ?? []).filter((x) => x.activo)), () => undefined)
     call<NoteMeta[]>('notes:list').then(setNotes, () => undefined)
     Promise.all([call<QueryFavorite[]>('sql:favs-get'), call<QueryTabsState | null>('sql:tabs-get')])
       .then(([f, t]) => setQueries([...f, ...(t?.tabs ?? []).filter((x) => x.sql.trim()).map((x) => ({ ...x, createdAt: x.updatedAt }))]), () => undefined)
@@ -66,6 +69,8 @@ function Panel({ onClose }: { onClose: () => void }): JSX.Element {
       { id: 'a-today', group: 'Acciones', label: 'Nota de hoy', icon: Notebook, run: () => go('notes', 'today') },
       { id: 'a-key', group: 'Acciones', label: 'Nueva clave', icon: Plus, run: () => go('passwords', 'new') },
       { id: 'a-sql', group: 'Acciones', label: 'Nueva consulta', icon: Plus, run: () => go('sql', 'open-sql', { sql: '' }) },
+      { id: 'a-pay', group: 'Acciones', label: 'Cargar un pago', icon: Wallet, run: () => go('expenses', 'pay') },
+      { id: 'a-expense', group: 'Acciones', label: 'Nuevo gasto suelto', icon: Plus, run: () => go('expenses', 'new') },
       { id: 'a-theme', group: 'Acciones', label: isDark() ? 'Pasar a claro' : 'Pasar a oscuro', icon: isDark() ? Sun : Moon, run: toggleDark },
     ]
     if (!t) return [...out, ...actions]
@@ -79,6 +84,9 @@ function Panel({ onClose }: { onClose: () => void }): JSX.Element {
     for (const n of notes.filter((x) => noteHits.includes(x.id) || hit(x.title)).slice(0, 5)) {
       out.push({ id: `n-${n.id}`, group: 'Notas', label: n.title, detail: n.preview, icon: Notebook, run: () => go('notes', 'open', n.id) })
     }
+    for (const x of services.filter((y) => hit(y.nombre)).slice(0, 4)) {
+      out.push({ id: `g-${x.id}`, group: 'Gastos', label: x.nombre, detail: x.categoria, hint: 'Cargar pago', icon: Wallet, run: () => go('expenses', 'pay', x.id) })
+    }
     for (const f of queries.filter((x) => hit(`${x.title} ${x.sql}`)).slice(0, 5)) {
       out.push({ id: `q-${f.id}`, group: 'Consultas', label: f.title, detail: f.sql.replace(/\s+/g, ' ').slice(0, 90), icon: Database, run: () => go('sql', 'open-query', f) })
     }
@@ -91,7 +99,7 @@ function Panel({ onClose }: { onClose: () => void }): JSX.Element {
     }
     out.push(...actions.filter((a) => hit(a.label)))
     return out
-  }, [q, creds, files, notes, noteHits, queries, clips])
+  }, [q, creds, files, notes, noteHits, queries, services, clips])
 
   useEffect(() => setSel(0), [q])
   const current = Math.min(sel, items.length - 1)

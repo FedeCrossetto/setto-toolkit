@@ -11,6 +11,7 @@ import { Palette } from './shell/Palette'
 import { QuickNote } from './shell/QuickNote'
 import { Sidebar } from './shell/Sidebar'
 import { ConfirmHost } from './ui/modal'
+import { useDueAlarm } from './modules/expenses/reminders'
 import { useReminderAlarm } from './modules/notes/reminders'
 import { PinHost } from './modules/passwords/Pin'
 import { toast, toastError, ToastHost } from './ui/toast'
@@ -23,6 +24,7 @@ const VIEWS: Record<ModuleId, React.LazyExoticComponent<() => JSX.Element>> = {
   sql: lazy(() => import('./modules/sql/Sql').then((m) => ({ default: m.Sql }))),
   editor: lazy(() => import('./modules/editor/Editor').then((m) => ({ default: m.Editor }))),
   notes: lazy(() => import('./modules/notes/Notes').then((m) => ({ default: m.Notes }))),
+  expenses: lazy(() => import('./modules/expenses/Expenses').then((m) => ({ default: m.Expenses }))),
   settings: lazy(() => import('./modules/settings/Settings').then((m) => ({ default: m.Settings }))),
 }
 const NARROW_KEY = 'setto2:sidebar'
@@ -30,6 +32,7 @@ const NARROW_KEY = 'setto2:sidebar'
 export function App(): JSX.Element {
   const { module } = useNav()
   useReminderAlarm()
+  useDueAlarm()
   const { motion } = useLook()
   useEffect(clickSounds, [])
   useEffect(sizeShortcuts, [])

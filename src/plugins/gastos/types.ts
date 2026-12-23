@@ -186,6 +186,8 @@ export interface GastosPrefs {
   autoPendientesMes?: string | null
   /** Día del mes en que vence cada servicio (id → 1..31). Sólo local: alimenta los avisos. */
   diasVencimiento?: Record<string, number>
+  /** Servicios que un mes no hay que pagar (mes → ids). Sólo local. */
+  omitidos?: Record<string, string[]>
   /** Presupuesto mensual por categoría (nombre → monto). */
   presupuestosCategoria?: Record<string, number>
   /** Gastos recurrentes que se cargan solos. */

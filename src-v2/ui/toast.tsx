@@ -12,7 +12,7 @@ let list: Toast[] = []
 let seq = 0
 const subs = new Set<() => void>()
 const emit = (next: Toast[]): void => { list = next; subs.forEach((f) => f()) }
-const dismiss = (id: number): void => emit(list.filter((t) => t.id !== id))
+export const dismiss = (id: number): void => emit(list.filter((t) => t.id !== id))
 
 export function toast(text: string, kind: Kind = 'ok', opts: { action?: Toast['action']; ms?: number } = {}): number {
   const id = ++seq
