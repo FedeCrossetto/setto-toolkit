@@ -166,7 +166,7 @@ if (!gotLock) {
 
 // En desarrollo no se registran atajos globales: robarían los de la app instalada
 // (Ctrl+Shift+Space, Ctrl+Alt+V…). SETTO_DEV_SHORTCUTS=1 los habilita para probarlos.
-if (!app.isPackaged && process.env['SETTO_DEV_SHORTCUTS'] !== '1') {
+if ((!app.isPackaged || process.env['SETTO_E2E'] === '1') && process.env['SETTO_DEV_SHORTCUTS'] !== '1') {
   globalShortcut.register = ((accelerator: string): boolean => {
     logger.info('main', `dev: atajo global ${accelerator} no registrado (SETTO_DEV_SHORTCUTS=1 para habilitar)`)
     return false
@@ -416,7 +416,7 @@ app.whenReady().then(() => {
   // Register file associations in Windows "Open with" menu — en segundo plano y sólo si
   // cambió algo; no debe demorar la apertura (antes trababa ~15 s). Ver file-associations.ts
   // __filename = compiled main script path (e.g. out/main/index.js) — needed in dev
-  setTimeout(() => registerFileAssociations(process.execPath, __filename), 4000)
+  if (process.env['SETTO_E2E'] !== '1') setTimeout(() => registerFileAssociations(process.execPath, __filename), 4000)
 
   // Initialize core services
   const db = new DatabaseService()

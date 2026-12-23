@@ -4,12 +4,14 @@ import { createHash } from 'crypto'
 import fs from 'fs'
 import path from 'path'
 import { logger } from './logger'
+import FG_HELPER_SOURCE from './setto-fg.cs?raw'
 
 /**
  * Cosas de Windows que Electron no trae, en procesos hijos que hablan JSON por líneas:
  * - `fg`: app, título y si está en pantalla completa la ventana en primer plano
  *   (origen de capturas/copias y la barra flotante). Lo atiende un .exe chiquito
- *   compilado al vuelo (FG_HELPER_SOURCE); PowerShell queda de respaldo.
+ *   (setto-fg.cs, ~10 MB contra ~80 MB de PowerShell), que también pega (`paste`) y lee
+ *   los archivos copiados (`files`). PowerShell queda de respaldo para `fg` y pegar.
  * - `ocr`: texto de una imagen con Windows.Media.Ocr, en PowerShell (WinRT).
  *
  * Arrancar PowerShell cuesta ~2-4 s y ~80 MB de RAM: se arranca a pedido y se
@@ -86,105 +88,6 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
 }
 `
 
-/**
- * Ayudante liviano para `fg` (la barra lo consulta cada 2 s) y `paste` (Ctrl+V
- * simulado al pegar desde la barra o el selector): un .exe de
- * consola chiquito compilado con el csc.exe de .NET Framework que trae Windows.
- * PowerShell ocupa ~80 MB de RAM; esto ~10 MB. Si no se puede compilar (sin
- * .NET 4, antivirus), `fg` vuelve a usar PowerShell.
- */
-export const FG_HELPER_SOURCE = String.raw`
-using System; using System.Diagnostics; using System.Runtime.InteropServices; using System.Text;
-using System.Text.RegularExpressions; using System.Windows.Forms;
-static class SettoFgHelper {
-  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
-  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
-  [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
-  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
-  [DllImport("user32.dll")] static extern IntPtr GetShellWindow();
-  [DllImport("user32.dll")] static extern IntPtr GetDesktopWindow();
-  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
-  [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
-  [DllImport("user32.dll")] static extern bool IsClipboardFormatAvailable(uint f);
-  [DllImport("user32.dll")] static extern bool OpenClipboard(IntPtr h);
-  [DllImport("user32.dll")] static extern bool CloseClipboard();
-  [DllImport("user32.dll")] static extern IntPtr GetClipboardData(uint f);
-  [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern uint DragQueryFile(IntPtr h, uint i, StringBuilder s, int n);
-  // Archivos copiados (CF_HDROP = 15), solo lectura. Si el portapapeles no cambió desde "last", ni se abre.
-  static string Files(string line) {
-    uint seq = GetClipboardSequenceNumber();
-    var lm = Regex.Match(line, "\"last\"\\s*:\\s*(\\d+)");
-    if (lm.Success && lm.Groups[1].Value == seq.ToString()) return "{\"seq\":" + seq + "}";
-    var sb = new StringBuilder("{\"seq\":" + seq + ",\"files\":[");
-    if (IsClipboardFormatAvailable(15) && OpenClipboard(IntPtr.Zero)) {
-      try {
-        IntPtr h = GetClipboardData(15);
-        if (h != IntPtr.Zero) {
-          uint n = DragQueryFile(h, 0xFFFFFFFF, null, 0);
-          for (uint i = 0; i < n && i < 20; i++) {
-            var b = new StringBuilder(1024);
-            DragQueryFile(h, i, b, 1024);
-            if (i > 0) sb.Append(',');
-            sb.Append('"').Append(Esc(b.ToString())).Append('"');
-          }
-        }
-      } finally { CloseClipboard(); }
-    }
-    return sb.Append("]}").ToString();
-  }
-  // Ctrl+V a la ventana de adelante (KEYEVENTF_KEYUP = 2).
-  static void Paste() {
-    keybd_event(0x11, 0, 0, UIntPtr.Zero); keybd_event(0x56, 0, 0, UIntPtr.Zero);
-    keybd_event(0x56, 0, 2, UIntPtr.Zero); keybd_event(0x11, 0, 2, UIntPtr.Zero);
-  }
-  static string Esc(string s) {
-    var b = new StringBuilder();
-    foreach (char c in s) {
-      if (c == '"' || c == '\\') { b.Append('\\'); b.Append(c); }
-      else if (c < ' ') b.AppendFormat("\\u{0:x4}", (int)c);
-      else b.Append(c);
-    }
-    return b.ToString();
-  }
-  static string Fg() {
-    IntPtr h = GetForegroundWindow();
-    var sb = new StringBuilder(512);
-    GetWindowText(h, sb, 512);
-    uint pid; GetWindowThreadProcessId(h, out pid);
-    string name = "";
-    try { name = Process.GetProcessById((int)pid).ProcessName; } catch { }
-    bool full = false;
-    RECT r;
-    if (h != IntPtr.Zero && h != GetShellWindow() && h != GetDesktopWindow() && GetWindowRect(h, out r)) {
-      var b = Screen.FromHandle(h).Bounds;
-      full = r.Left <= b.Left && r.Top <= b.Top && r.Right >= b.Right && r.Bottom >= b.Bottom;
-    }
-    return "{\"app\":\"" + Esc(name) + "\",\"title\":\"" + Esc(sb.ToString()) + "\",\"full\":" + (full ? "true" : "false") + "}";
-  }
-  static void Main() {
-    Console.OutputEncoding = new UTF8Encoding(false);
-    Console.InputEncoding = new UTF8Encoding(false);
-    Console.Out.WriteLine("{\"ready\":true}"); Console.Out.Flush();
-    string line;
-    while ((line = Console.In.ReadLine()) != null) {
-      var m = Regex.Match(line, "\"id\"\\s*:\\s*(\\d+)");
-      string id = m.Success ? m.Groups[1].Value : "0";
-      try {
-        string result;
-        if (line.Contains("\"paste\"")) { Paste(); result = "true"; }
-        else if (line.Contains("\"fg\"")) result = Fg();
-        else if (line.Contains("\"files\"")) result = Files(line);
-        else throw new Exception("cmd?");
-        Console.Out.WriteLine("{\"id\":" + id + ",\"ok\":true,\"result\":" + result + "}");
-      } catch (Exception e) {
-        Console.Out.WriteLine("{\"id\":" + id + ",\"ok\":false,\"error\":\"" + Esc(e.Message) + "\"}");
-      }
-      Console.Out.Flush();
-    }
-  }
-}
-`
 
 interface Pending { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }
 
@@ -234,7 +137,10 @@ class LineWorker {
           }
         })
         p.stderr.on('data', (d: Buffer) => logger.warn(this.name, d.toString().slice(0, 500)))
-        p.on('error', (err) => logger.warn(this.name, err.message))
+        p.on('error', (err) => {
+          logger.warn(this.name, err.message)
+          if (!started) { clearTimeout(failStart); reject(err) }
+        })
         p.on('exit', (code) => {
           logger.info(this.name, `terminó (${code})`)
           if (this.proc === p) { this.proc = null; this.ready = null; this.buffer = '' }
@@ -287,8 +193,16 @@ const spawnPowerShell = async (): Promise<ChildProcessWithoutNullStreams> => {
   return spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', scriptPath], { windowsHide: true })
 }
 
-/** Compila (una vez por versión del código) el ayudante de `fg`. */
-async function compileFgHelper(): Promise<string> {
+/**
+ * Ruta del ayudante. Instalada, viene hecho en el instalador (scripts/before-pack.mjs) y
+ * nunca se compila en la PC del usuario; en desarrollo se compila una vez por versión del código.
+ */
+async function fgHelperPath(): Promise<string> {
+  if (app.isPackaged) {
+    const shipped = path.join(process.resourcesPath, 'app.asar.unpacked', 'out', 'native', 'setto-fg.exe')
+    if (!fs.existsSync(shipped)) throw new Error('falta setto-fg.exe en la instalación')
+    return shipped
+  }
   const hash = createHash('sha1').update(FG_HELPER_SOURCE).digest('hex').slice(0, 10)
   const dir = app.getPath('userData')
   const exe = path.join(dir, `setto-fg-${hash}.exe`)
@@ -298,7 +212,7 @@ async function compileFgHelper(): Promise<string> {
   const src = path.join(dir, `setto-fg-${hash}.cs`)
   fs.writeFileSync(src, FG_HELPER_SOURCE, 'utf-8')
   await new Promise<void>((resolve, reject) => {
-    execFile(csc, ['/nologo', '/optimize+', '/target:exe', '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', `/out:${exe}`, src],
+    execFile(csc, ['/nologo', '/codepage:65001', '/optimize+', '/target:exe', '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', `/out:${exe}`, src],
       { windowsHide: true, timeout: 60_000 },
       (err, stdout) => (err ? reject(new Error(`csc: ${String(stdout).slice(0, 300) || err.message}`)) : resolve()))
   })
@@ -313,25 +227,23 @@ async function compileFgHelper(): Promise<string> {
 /** PowerShell: OCR (y `fg` si no hay ayudante compilado). Se cierra solo tras 90 s sin uso. */
 const psWorker = new LineWorker('win-helper', spawnPowerShell, 90_000)
 let fgFallback = false
-const fgWorker = new LineWorker('fg-helper', async () => {
-  const exe = await compileFgHelper()
-  return spawn(exe, [], { windowsHide: true })
-})
+const fgWorker = new LineWorker('fg-helper', async () => spawn(await fgHelperPath(), [], { windowsHide: true }))
+
+/** Si el ayudante no arranca (lo bloquearon, no compiló) no se insiste hasta reabrir Setto: cada intento lo volvía a compilar. */
+async function startFg(): Promise<boolean> {
+  if (fgFallback) return false
+  try { await fgWorker.start(); return true } catch (err) {
+    if (!fgFallback) logger.warn('fg-helper', `no disponible, se usa PowerShell: ${err instanceof Error ? err.message : String(err)}`)
+    fgFallback = true
+    return false
+  }
+}
 
 /** Ventana en primer plano: `{ app: 'WigosGUI', title: 'Error', full: false }` (full = pantalla completa). */
 export async function foregroundWindow(): Promise<{ app: string; title: string; full?: boolean } | null> {
   if (process.platform !== 'win32') return null
   type Fg = { app: string; title: string; full?: boolean }
-  if (!fgFallback) {
-    try { return await fgWorker.call<Fg>('fg', {}, 5000) } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      // Si no arranca (no compiló, lo bloquearon): PowerShell de ahí en más.
-      if (/csc|no arrancó|ENOENT|EACCES|EPERM/i.test(msg)) {
-        fgFallback = true
-        logger.warn('fg-helper', `no disponible, se usa PowerShell: ${msg}`)
-      } else throw err
-    }
-  }
+  if (await startFg()) return fgWorker.call<Fg>('fg', {}, 5000)
   return psWorker.call<Fg>('fg', {}, 5000)
 }
 
@@ -341,7 +253,7 @@ export async function foregroundWindow(): Promise<{ app: string; title: string; 
  * (CrowdStrike) mataba Setto.exe al instante (código 0xE0000027) con ese patrón.
  */
 export async function sendPasteKeys(): Promise<boolean> {
-  if (process.platform !== 'win32' || fgFallback) return false
+  if (process.platform !== 'win32' || !(await startFg())) return false
   try { return (await fgWorker.call<boolean>('paste', {}, 3000)) === true } catch (err) {
     logger.warn('fg-helper', `paste: ${err instanceof Error ? err.message : String(err)}`)
     return false
@@ -354,7 +266,7 @@ export async function sendPasteKeys(): Promise<boolean> {
  * portapapeles cambió desde `last` (número de secuencia de Windows).
  */
 export async function clipboardFiles(last: number): Promise<{ seq: number; files?: string[] } | null> {
-  if (process.platform !== 'win32' || fgFallback) return null
+  if (process.platform !== 'win32' || !(await startFg())) return null
   try { return await fgWorker.call<{ seq: number; files?: string[] }>('files', { last }, 3000) } catch (err) {
     logger.warn('fg-helper', `files: ${err instanceof Error ? err.message : String(err)}`)
     return null
@@ -369,7 +281,7 @@ export async function ocrImage(filePath: string): Promise<string | null> {
 
 /** Arranca el ayudante de `fg` de antemano (para que la primera captura ya tenga origen). */
 export function warmWinHelper(): void {
-  if (process.platform === 'win32') fgWorker.start().catch((err) => logger.warn('fg-helper', String(err)))
+  if (process.platform === 'win32') void startFg()
 }
 
 export function stopWinHelper(): void {

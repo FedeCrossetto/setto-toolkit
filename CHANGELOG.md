@@ -2,6 +2,15 @@
 
 Novedades de Setto por versión. Lo lee Ajustes → Acerca de → "Ver novedades".
 
+## 3.0.0 (sin publicar)
+
+### Nuevo
+- Setto se hizo de nuevo: interfaz limpia, liviana y pensada para el teclado, con temas y tamaño de letra a elección. Tus datos siguen siendo los mismos.
+- Portapapeles, Claves, Consultas SQL, Notas, Editor con comparación de archivos, Capturas y videos, Gastos y Terminal, más un widget nuevo.
+
+### Cambios
+- El programa auxiliar de Windows (pega desde el widget y lee los archivos copiados) ahora viene en el instalador; antes se armaba en la PC. Si no arranca, Setto no lo vuelve a intentar hasta que se reabre y pega por otro camino.
+
 ## 2.18.0 (sin publicar)
 
 ### Nuevo
