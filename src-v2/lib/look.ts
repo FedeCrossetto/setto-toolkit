@@ -8,9 +8,15 @@ export const THEMES = [
   { id: 'claro', label: 'Claro', dark: false },
   { id: 'arena', label: 'Arena', dark: false },
   { id: 'niebla', label: 'Niebla', dark: false },
+  { id: 'salvia', label: 'Salvia', dark: false },
+  { id: 'rosa', label: 'Rosa', dark: false },
+  { id: 'nieve', label: 'Nieve', dark: false },
   { id: 'oscuro', label: 'Oscuro', dark: true },
   { id: 'medianoche', label: 'Medianoche', dark: true },
   { id: 'cafe', label: 'Café', dark: true },
+  { id: 'bosque', label: 'Bosque', dark: true },
+  { id: 'vino', label: 'Vino', dark: true },
+  { id: 'negro', label: 'Negro', dark: true },
 ] as const
 export type ThemeId = (typeof THEMES)[number]['id']
 

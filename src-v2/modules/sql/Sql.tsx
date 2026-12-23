@@ -4,12 +4,13 @@ import type { SqlProfile } from '../../../src/plugins/connections/sql'
 import { formatSql } from '../../../src/plugins/sql-runner/format-sql'
 import { buildSqlSchema, connectionProblem, friendlyError, missingObject, type SqlSchemaTree } from '../../../src/plugins/sql-runner/sql-meta'
 import { usedDatabase } from '../../../src/plugins/sql-runner/edit-script'
+import { messageText, outcome } from '../../../src/plugins/sql-runner/outcome'
 import { findRisks, tabTitle } from '../../../src/plugins/sql-runner/sql-text'
 import { applyParams, findParams } from '../../../src/plugins/sql-runner/sql-tools'
 import type { QueryFavorite, QueryHistoryEntry, QueryResult, QueryTab, QueryTabsState } from '../../../src/plugins/sql-runner/types'
 import { call, errText } from '../../lib/ipc'
 import { play } from '../../lib/sound'
-import { ago, ms, plural } from '../../lib/format'
+import { ago, clock, ms, plural } from '../../lib/format'
 import { useActive } from '../../lib/hooks'
 import { clearIntent, useNav } from '../../lib/nav'
 import { at, Button, Chip, cx, Empty, Field, IconButton, PageHeader, SearchInput, Switch, type Tone } from '../../ui'
@@ -21,7 +22,7 @@ import { ConnectionEditor } from './Connection'
 import { Explorer } from './Explorer'
 import { Grid } from './Grid'
 
-interface Run { id: string; running: boolean; startedAt: number; result: QueryResult | null; view: number | 'messages'; sql: string; locate?: string[] }
+interface Run { id: string; running: boolean; startedAt: number; result: QueryResult | null; view: number | 'messages'; sql: string; locate?: string[]; text: string; readOnly: boolean; where: string; endedAt?: number }
 
 const envTone = (tag: string): Tone => (/prod|cliente|live/i.test(tag) ? 'red' : 'neutral')
 const fresh = (n: number, profileId: string | null): QueryTab => ({ id: crypto.randomUUID(), title: `Consulta ${n}`, sql: '', profileId, database: '', readOnly: true, updatedAt: Date.now() })
@@ -155,12 +156,12 @@ export function Sql(): JSX.Element {
     }
     const id = crypto.randomUUID()
     const startedAt = Date.now()
-    setRuns((r) => ({ ...r, [tab.id]: { id, running: true, startedAt, result: null, view: 0, sql: tab.sql } }))
+    setRuns((r) => ({ ...r, [tab.id]: { id, running: true, startedAt, result: null, view: 0, sql: tab.sql, text, readOnly: tab.readOnly, where: usedDatabase(text) || database } }))
     let res: QueryResult
     try { res = await call<QueryResult>('sql:query', { runId: id, profileId: profile.id, database: tab.database, sql: text, readOnly: tab.readOnly }) }
     catch (e) { res = { ok: false, error: errText(e), sets: [], messages: [], ms: Date.now() - startedAt } }
     if (partial && typeof res.line === 'number') res.line += sel!.line - 1
-    setRuns((r) => (r[tab.id]?.id === id ? { ...r, [tab.id]: { ...r[tab.id]!, running: false, result: res, view: res.ok && res.sets.length ? 0 : 'messages' } } : r))
+    setRuns((r) => (r[tab.id]?.id === id ? { ...r, [tab.id]: { ...r[tab.id]!, running: false, result: res, endedAt: Date.now(), view: res.ok && res.sets.length ? 0 : 'messages' } } : r))
     // Las que tardan avisan al terminar: seguro ya estabas mirando otra cosa.
     if (Date.now() - startedAt > 3000) play(res.ok ? 'done' : 'error')
     const problem = connectionProblem(res)
@@ -317,6 +318,7 @@ function QueryTabButton({ tab, on, running, onPick, onClose, onRename }: { tab: 
 function Results({ run, result, name, onView, onDatabase }: { run: Run; result: QueryResult; name: string; onView: (v: Run['view']) => void; onDatabase: (d: string) => void }): JSX.Element {
   const set = run.view === 'messages' ? null : result.sets[run.view]
   const err = result.ok ? null : friendlyError(result.error, connectionProblem(result))
+  const out = result.ok ? outcome(result, run.text, run.readOnly) : null
   return (
     <div className="fade h-full flex flex-col min-h-0 gap-2.5">
       <div className="flex items-center gap-2">
@@ -329,11 +331,18 @@ function Results({ run, result, name, onView, onDatabase }: { run: Run; result: 
           ))}
         </div>
         <span className="flex-1" />
-        <Chip tone={result.ok || result.cancelled ? 'neutral' : 'red'} dot={!result.ok && !result.cancelled}>{result.ok ? `Listo en ${ms(result.ms)}` : result.cancelled ? 'Cancelada' : 'Con error'}</Chip>
+        <Chip tone={out?.short ? (out.tone === 'ok' ? 'green' : 'amber') : result.ok || result.cancelled ? 'neutral' : 'red'} dot={!!out?.short || (!result.ok && !result.cancelled)}>{result.ok ? (out?.short ? `${out.short} · ${ms(result.ms)}` : `Listo en ${ms(result.ms)}`) : result.cancelled ? 'Cancelada' : 'Con error'}</Chip>
       </div>
       <div className="flex-1 min-h-0">
         {set ? <Grid key={String(run.view)} set={set} name={name} /> : (
           <div className="h-full overflow-y-auto selectable">
+            {out && (
+              <div role="status" className={cx('rise rounded-[10px] px-3.5 py-3 mb-2.5', out.tone === 'ok' ? 'bg-green-soft' : 'bg-amber-soft')}>
+                <p className={cx('flex items-center gap-2 text-[13.5px] font-semibold', out.tone === 'ok' ? 'text-green' : 'text-amber')}>{out.tone === 'ok' ? <CheckCircle size={18} weight="fill" className="shrink-0" /> : <WarningCircle size={18} weight="fill" className="shrink-0" />}{out.title}</p>
+                {out.detail && <p className="mt-1 pl-[26px]">{out.detail}</p>}
+                <p className="mt-1 pl-[26px] text-[12px] text-ink-2 tabular-nums">{[run.where, run.endedAt && clock(run.endedAt), ms(result.ms)].filter(Boolean).join(' · ')}</p>
+              </div>
+            )}
             {err && !result.cancelled && (
               <div className="rounded-[10px] bg-red-soft px-3.5 py-3 mb-2.5">
                 <p className="flex items-center gap-2 font-medium text-red"><WarningCircle size={16} />{err.title}{typeof result.line === 'number' && <span className="font-normal">en la línea {result.line}</span>}</p>
@@ -345,9 +354,7 @@ function Results({ run, result, name, onView, onDatabase }: { run: Run; result: 
                 )}
               </div>
             )}
-            {result.messages.length > 0
-              ? <pre className="font-mono text-[12px] leading-[1.7] whitespace-pre-wrap break-words px-1">{result.messages.join('\n')}</pre>
-              : result.ok && <p className="flex items-center gap-2 px-1 py-2 text-ink-3"><CheckCircle size={15} className="text-green" />Se ejecutó sin mensajes.</p>}
+            {result.messages.length > 0 && <pre className="font-mono text-[12px] leading-[1.7] whitespace-pre-wrap break-words px-1 text-ink-2">{result.messages.map(messageText).join('\n')}</pre>}
           </div>
         )}
       </div>
