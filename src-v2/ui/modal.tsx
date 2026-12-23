@@ -21,6 +21,8 @@ interface Props {
   onSubmit?: () => void
   /** Sin relleno en el cuerpo (imágenes, videos) */
   flush?: boolean
+  /** Ocupa la ventana, con el título en el marco y sin desplazamiento (editores) */
+  full?: boolean
 }
 
 export function Modal(p: Props): JSX.Element {
@@ -28,7 +30,7 @@ export function Modal(p: Props): JSX.Element {
 }
 
 /** Marco gris con el logo y el cierre; adentro, una tarjeta para el contenido y otra para los botones. */
-function Dialog({ onClose, title, subtitle, children, footer, width = 440, onSubmit, flush }: Props): JSX.Element {
+function Dialog({ onClose, title, subtitle, children, footer, width = 440, onSubmit, flush, full }: Props): JSX.Element {
   const ref = useRef<HTMLDivElement>(null)
   usePop()
   const close = useRef(onClose)
@@ -57,7 +59,12 @@ function Dialog({ onClose, title, subtitle, children, footer, width = 440, onSub
       before?.focus?.()
     }
   }, [])
-  const body = (
+  const body = full ? (
+    <>
+      <div className="flex-1 min-h-0 flex flex-col rounded-xl bg-card border border-line overflow-hidden" data-body>{children}</div>
+      {footer && <div className="mt-1.5 rounded-xl bg-card border border-line px-3 py-2.5 flex items-center justify-end gap-2 shrink-0">{footer}</div>}
+    </>
+  ) : (
     <>
       <div className={cx('rounded-xl bg-card border border-line overflow-y-auto min-h-0', flush ? '' : 'px-4 py-4')} data-body>
         <div className={cx('rise', flush && 'px-4 pt-3.5')}>
@@ -75,10 +82,11 @@ function Dialog({ onClose, title, subtitle, children, footer, width = 440, onSub
       className="fixed inset-0 z-[60] grid place-items-center p-6 bg-(--scrim) backdrop-blur-[5px]">
       <motion.div ref={ref} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}
         initial={{ opacity: 0, scale: 0.955, y: 10 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.975, y: 4 }}
-        transition={{ duration: 0.28, ease: EASE }} style={{ width }}
+        transition={{ duration: 0.28, ease: EASE }} style={full ? { width: 'min(1500px, 100%)', height: 'calc(100vh - 48px)' } : { width }}
         className="max-w-full max-h-[calc(100vh-48px)] flex flex-col p-1.5 pt-0 rounded-[17px] bg-canvas border border-line shadow-modal outline-none">
-        <div className="flex items-center justify-between h-10 px-1.5 shrink-0">
+        <div className="flex items-center justify-between gap-2.5 h-10 px-1.5 shrink-0">
           <Mark size={22} />
+          {full && <><h2 className="font-semibold shrink-0">{title}</h2><span className="flex-1 min-w-0 truncate text-ink-3">{subtitle}</span></>}
           <button type="button" aria-label="Cerrar" onClick={onClose} className="grid place-items-center w-6 h-6 rounded-md bg-card border border-line text-ink-3 hover:text-ink transition-colors"><X size={11} /></button>
         </div>
         {onSubmit

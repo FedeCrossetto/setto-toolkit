@@ -27,12 +27,13 @@ export function Clipboard(): JSX.Element {
   const [facets, setFacets] = useState<CaptureFacets | null>(null)
   const [settings, setSettings] = useState<CaptureSettings | null>(null)
   const [videos, setVideos] = useState<VideoItem[] | null>(null)
+  const [canEdit, setCanEdit] = useState(false)
   const [openShot, setOpenShot] = useState<string | null>(null)
   const [ticket, setTicket] = useState<string | null>(null)
   const [options, setOptions] = useState(false)
 
   const loadClips = useCallback(() => { call<ClipView[]>('clipboard:history').then(setClips, () => setClips([])) }, [])
-  const loadVideos = useCallback(() => { call<{ items: VideoItem[] }>('videos:list').then((r) => setVideos(r.items), () => setVideos([])) }, [])
+  const loadVideos = useCallback(() => { call<{ items: VideoItem[]; canTrim: boolean }>('videos:list').then((r) => { setVideos(r.items); setCanEdit(r.canTrim) }, () => setVideos([])) }, [])
   const loadFacets = useCallback(() => { call<CaptureQueryResult>('captures:query', { limit: 1 }).then((r) => { setFacets(r.facets); setSettings(r.settings) }, () => undefined) }, [])
   usePoll(loadClips, 1500)
   useEffect(() => {
@@ -95,7 +96,7 @@ export function Clipboard(): JSX.Element {
       <section className="rise card p-3 flex-1 min-h-72 flex flex-col gap-2.5" style={at(5)}>
         {tab === 'text' && <Texts items={visible} loaded={clips !== null} reload={loadClips} />}
         {tab === 'images' && <Images facets={facets} openId={openShot} onOpen={setOpenShot} ticket={ticket} onTicket={setTicket} />}
-        {tab === 'videos' && <Videos items={videos} reload={loadVideos} />}
+        {tab === 'videos' && <Videos items={videos} canEdit={canEdit} reload={loadVideos} />}
       </section>
       {settings && <Options open={options} settings={settings} onClose={() => setOptions(false)} onSaved={setSettings} />}
     </div>

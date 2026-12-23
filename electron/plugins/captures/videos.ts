@@ -12,7 +12,7 @@ import type { VideoItem } from '../../../src/plugins/captures/types'
 /**
  * Videos grabados con Recortes (y la Xbox Game Bar): se listan desde sus carpetas de
  * Windows, se reproducen con `setto-video://`, se pueden renombrar, recortar (ffmpeg, sin
- * recodificar), anotar (marcas dibujadas encima, se recodifica) o mandar a la Papelera.
+ * recodificar), anotar (marcas dibujadas encima y recorte exacto, se recodifica) o mandar a la Papelera.
  * Un video copiado desde una carpeta temporal (Recortes → Ctrl+C sin guardar) se guarda en
  * Videos\Setto para que no se pierda.
  */
@@ -127,15 +127,19 @@ function probeDuration(ff: string, file: string): Promise<number> {
 }
 
 /** "video.mp4" → "video (recorte).mp4" sin pisar uno que ya exista. */
-function trimmedName(p: string): string {
-  const dir = path.dirname(p)
-  const ext = path.extname(p)
-  const base = path.basename(p, ext)
+function freeName(p: string, word: string, ext = path.extname(p)): string {
+  const base = path.basename(p, path.extname(p))
   for (let i = 1; ; i++) {
-    const out = path.join(dir, `${base} (recorte${i > 1 ? ` ${i}` : ''})${ext}`)
+    const out = path.join(path.dirname(p), `${base} (${word}${i > 1 ? ` ${i}` : ''})${ext}`)
     if (!fs.existsSync(out)) return out
   }
 }
+
+/** La exportación en curso (de a una). */
+let exporting: { stop: () => void; canceled: boolean } | null = null
+
+/** Para dibujar un cuadro en un <canvas> y copiarlo. */
+const CORS = { 'Access-Control-Allow-Origin': '*' }
 
 export function registerVideoProtocol(): void {
   protocol.handle(VIDEO_SCHEME, async (req) => {
@@ -148,7 +152,7 @@ export function registerVideoProtocol(): void {
     const m = /bytes=(\d*)-(\d*)/.exec(req.headers.get('range') ?? '')
     if (!m) {
       return new Response(Readable.toWeb(fs.createReadStream(p)) as ReadableStream, {
-        status: 200, headers: { 'Content-Type': type, 'Content-Length': String(size), 'Accept-Ranges': 'bytes' },
+        status: 200, headers: { ...CORS, 'Content-Type': type, 'Content-Length': String(size), 'Accept-Ranges': 'bytes' },
       })
     }
     let start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2] || 0))
@@ -157,7 +161,7 @@ export function registerVideoProtocol(): void {
     start = Math.max(0, start); end = Math.max(start, end)
     return new Response(Readable.toWeb(fs.createReadStream(p, { start, end })) as ReadableStream, {
       status: 206,
-      headers: { 'Content-Type': type, 'Content-Length': String(end - start + 1), 'Content-Range': `bytes ${start}-${end}/${size}`, 'Accept-Ranges': 'bytes' },
+      headers: { ...CORS, 'Content-Type': type, 'Content-Length': String(end - start + 1), 'Content-Range': `bytes ${start}-${end}/${size}`, 'Accept-Ranges': 'bytes' },
     })
   })
 }
@@ -187,50 +191,66 @@ export function registerVideoHandlers(ipcMain: IpcMain): void {
     return { ok: true, path: out }
   })
   /**
-   * Exportar con marcas: cada marca es un PNG transparente (del tamaño del video) que se ve
-   * entre `start` y `end` segundos. Se recodifica (H.264), así que tarda: avisa el progreso.
+   * Exportar con marcas y/o recorte exacto: cada marca es un PNG transparente (del tamaño del
+   * video) que se ve entre `start` y `end` segundos del original. Se recodifica (H.264), así que
+   * tarda: avisa el progreso y se puede cancelar.
    */
-  registerHandler(ipcMain, 'videos:annotate', async (e, req: { path: string; layers: { png: string; start: number; end: number }[] }) => {
+  registerHandler(ipcMain, 'videos:annotate', async (e, req: { path: string; layers: { png: string; start: number; end: number }[]; trim?: { start: number; end: number } }) => {
     const ff = ffmpegPath()
     if (!ff) throw new Error('No está ffmpeg para exportar')
     if (!isAllowed(req?.path)) throw new Error('Video no válido')
+    if (exporting) throw new Error('Ya se está guardando otro video')
     const layers = (req.layers ?? []).filter((l) => typeof l.png === 'string' && l.png.startsWith('data:image/png;base64,') && l.end > l.start)
-    if (!layers.length) throw new Error('No hay marcas para exportar')
+    const cut = req.trim ? { start: Math.max(0, Number(req.trim.start) || 0), end: Number(req.trim.end) } : null
+    if (cut && !(cut.end > cut.start)) throw new Error('El fin tiene que ser después del inicio')
+    if (!layers.length && !cut) throw new Error('No hay cambios para exportar')
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'setto-annot-'))
+    // H.264 no entra en un .webm.
+    const webm = path.extname(req.path).toLowerCase() === '.webm'
+    const out = freeName(req.path, layers.length ? 'editado' : 'recorte', webm ? '.mp4' : undefined)
+    exporting = { stop: () => undefined, canceled: false }
     try {
       const pngs = layers.map((l, i) => {
         const f = path.join(tmp, `marca-${i}.png`)
         fs.writeFileSync(f, Buffer.from(l.png.slice('data:image/png;base64,'.length), 'base64'))
         return f
       })
-      // [0:v][1:v]overlay=enable='between(t,a,b)'[v1];[v1][2:v]overlay=...[v2]…
-      const chain = layers.map((l, i) => `[${i === 0 ? '0:v' : `v${i}`}][${i + 1}:v]overlay=0:0:enable='between(t,${l.start.toFixed(3)},${l.end.toFixed(3)})'[v${i + 1}]`).join(';')
-      const ext = path.extname(req.path)
-      const dir = path.dirname(req.path)
-      const base = path.basename(req.path, ext)
-      let out = path.join(dir, `${base} (editado)${ext}`)
-      for (let i = 2; fs.existsSync(out); i++) out = path.join(dir, `${base} (editado ${i})${ext}`)
-      const duration = await probeDuration(ff, req.path)
+      // [0:v][1:v]overlay=enable='between(t,a,b)'[v1];[v1][2:v]overlay=...[v2]…; H.264 pide medidas pares.
+      const chain = [...layers.map((l, i) => `[${i === 0 ? '0:v' : `v${i}`}][${i + 1}:v]overlay=0:0:enable='between(t,${l.start.toFixed(3)},${l.end.toFixed(3)})'[v${i + 1}]`),
+        `[${layers.length ? `v${layers.length}` : '0:v'}]pad=ceil(iw/2)*2:ceil(ih/2)*2[out]`].join(';')
+      const full = await probeDuration(ff, req.path)
+      const duration = cut ? Math.min(cut.end, full || cut.end) - cut.start : full
+      const job = exporting
       await new Promise<void>((resolve, reject) => {
         const args = ['-hide_banner', '-loglevel', 'error', '-y', '-i', req.path, ...pngs.flatMap((f) => ['-i', f]),
-          '-filter_complex', chain, '-map', `[v${layers.length}]`, '-map', '0:a?', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20',
-          '-pix_fmt', 'yuv420p', '-c:a', 'copy', '-movflags', '+faststart', '-progress', 'pipe:1', out]
+          '-filter_complex', chain, '-map', '[out]', '-map', '0:a?', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20',
+          '-pix_fmt', 'yuv420p', ...(cut || webm ? ['-c:a', 'aac', '-b:a', '160k'] : ['-c:a', 'copy']),
+          ...(cut ? ['-ss', cut.start.toFixed(3), '-to', cut.end.toFixed(3)] : []), '-movflags', '+faststart', '-progress', 'pipe:1', out]
+        if (job.canceled) { reject(new Error('Cancelado')); return }
         const p = spawn(ff, args, { windowsHide: true })
+        job.stop = () => { p.kill() }
         let err = ''
         p.stdout.on('data', (d: Buffer) => {
           const m = /out_time_ms=(\d+)/.exec(d.toString())
-          if (m && duration) e.sender.send('videos:progress', { path: req.path, ratio: Math.min(1, Number(m[1]) / 1e6 / duration) })
+          if (m && duration && !e.sender.isDestroyed()) e.sender.send('videos:progress', { path: req.path, ratio: Math.min(1, Number(m[1]) / 1e6 / duration) })
         })
         p.stderr.on('data', (d: Buffer) => { err += d.toString() })
         p.on('error', reject)
-        p.on('close', (code) => (code === 0 ? resolve() : reject(new Error(err.trim().split('\n').pop() || `ffmpeg terminó con ${code}`))))
+        p.on('close', (code) => (code === 0 ? resolve() : reject(new Error(job.canceled ? 'Cancelado' : err.trim().split('\n').pop() || `ffmpeg terminó con ${code}`))))
       })
       changed()
       return { ok: true, path: out, size: fs.statSync(out).size }
+    } catch (err) {
+      // Que no quede un video a medias.
+      fs.rmSync(out, { force: true })
+      if (exporting?.canceled) return { ok: false, canceled: true }
+      throw err
     } finally {
+      exporting = null
       fs.rmSync(tmp, { recursive: true, force: true })
     }
   })
+  registerHandler(ipcMain, 'videos:cancel', () => { if (exporting) { exporting.canceled = true; exporting.stop() } return { ok: true } })
   registerHandler(ipcMain, 'videos:reveal', (_e, p: string) => { if (isAllowed(p)) shell.showItemInFolder(p); return { ok: true } })
   /** Abrir la carpeta de cuadros "Para Claude" (solo esa). */
   registerHandler(ipcMain, 'videos:frames-reveal', (_e, dir: string) => {
@@ -258,7 +278,7 @@ export function registerVideoHandlers(ipcMain: IpcMain): void {
     const start = Math.max(0, Number(req.start) || 0)
     const end = Number(req.end)
     if (!(end > start)) throw new Error('El fin tiene que ser después del inicio')
-    const out = trimmedName(req.path)
+    const out = freeName(req.path, 'recorte')
     await new Promise<void>((resolve, reject) => {
       execFile(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', start.toFixed(3), '-i', req.path, '-t', (end - start).toFixed(3),
         '-c', 'copy', '-map', '0', '-avoid_negative_ts', 'make_zero', out],

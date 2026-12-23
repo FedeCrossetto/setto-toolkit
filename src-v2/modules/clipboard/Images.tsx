@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowDown, CaretLeft, CaretRight, Copy, Export, FolderOpen, Image as ImageIcon, PushPin, PushPinSlash, SortAscending, TextAa, Trash } from '@phosphor-icons/react'
+import { ArrowDown, CaretLeft, CaretRight, Copy, Export, FolderOpen, Image as ImageIcon, PencilSimple, PushPin, PushPinSlash, SortAscending, TextAa, Trash } from '@phosphor-icons/react'
 import { captureUrl, thumbUrl, type CaptureEntry, type CaptureFacets, type CaptureLite, type CaptureQueryResult, type CaptureSort } from '../../../src/plugins/captures/types'
 import { formatBytes } from '../../../src/plugins/captures/videos-logic'
 import { call } from '../../lib/ipc'
@@ -9,6 +9,7 @@ import { at, Button, Chip, Empty, Field, IconButton, SearchInput } from '../../u
 import { Modal } from '../../ui/modal'
 import { Select } from '../../ui/popover'
 import { removeWithUndo, toast, toastError, useHidden } from '../../ui/toast'
+import { Annotate } from './Annotate'
 
 const PAGE = 60
 const SORTS: { id: CaptureSort; label: string }[] = [{ id: 'new', label: 'Más nuevas' }, { id: 'old', label: 'Más viejas' }, { id: 'ticket', label: 'Por ticket' }, { id: 'app', label: 'Por app' }, { id: 'size', label: 'Más pesadas' }]
@@ -83,6 +84,7 @@ export function Images({ facets, openId, onOpen, ticket, onTicket }: {
 function Viewer({ id, ids, onGo, onCopy, onRemove, onSaved }: { id: string | null; ids: string[]; onGo: (id: string | null) => void; onCopy: (id: string) => void; onRemove: (c: CaptureEntry) => void; onSaved: () => void }): JSX.Element {
   const [c, setC] = useState<CaptureEntry | null>(null)
   const [f, setF] = useState({ title: '', ticket: '', note: '' })
+  const [drawing, setDrawing] = useState(false)
   useEffect(() => {
     if (!id) return
     let alive = true
@@ -101,7 +103,7 @@ function Viewer({ id, ids, onGo, onCopy, onRemove, onSaved }: { id: string | nul
     } catch (e) { toastError(e) }
   }
   useEffect(() => {
-    if (!id) return
+    if (!id || drawing) return
     const key = (e: KeyboardEvent): void => {
       if ((e.target as HTMLElement).closest('input, textarea')) return
       if (e.key === 'ArrowLeft') step(-1)
@@ -110,8 +112,8 @@ function Viewer({ id, ids, onGo, onCopy, onRemove, onSaved }: { id: string | nul
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   })
-  return (
-    <Modal open={!!id && !!c} onClose={close} flush width={920} title={c?.title || 'Captura'}
+  return (<>
+    <Modal open={!!id && !!c && !drawing} onClose={close} flush width={920} title={c?.title || 'Captura'}
       subtitle={c && [c.app, c.window, ago(c.createdAt), `${c.width} × ${c.height}`, formatBytes(c.bytes)].filter(Boolean).join(' · ')}
       footer={c && <>
         <span className="mr-auto flex">
@@ -122,6 +124,7 @@ function Viewer({ id, ids, onGo, onCopy, onRemove, onSaved }: { id: string | nul
           <IconButton icon={Export} label="Exportar a otra carpeta" onClick={() => { call<{ count?: number }>('captures:export', [c.id]).then((r) => { if (r.count) toast(`${plural(r.count, 'captura exportada', 'capturas exportadas')}`) }, toastError) }} />
           <IconButton icon={Trash} label="Borrar" onClick={() => onRemove(c)} />
         </span>
+        <Button icon={PencilSimple} onClick={() => { save(); setDrawing(true) }}>Dibujar</Button>
         <Button icon={TextAa} onClick={() => void copyText()}>Copiar el texto</Button>
         <Button variant="primary" icon={Copy} onClick={() => { onCopy(c.id); close() }}>Copiar imagen</Button>
       </>}>
@@ -138,5 +141,6 @@ function Viewer({ id, ids, onGo, onCopy, onRemove, onSaved }: { id: string | nul
         </>
       )}
     </Modal>
-  )
+    <Annotate capture={drawing && id ? c : null} onClose={() => setDrawing(false)} onSaved={(e, copied) => { setDrawing(false); onGo(copied ? null : e.id) }} />
+  </>)
 }

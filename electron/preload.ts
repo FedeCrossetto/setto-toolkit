@@ -73,7 +73,7 @@ const INVOKE_CHANNELS = new Set([
   'backup:info', 'backup:export', 'backup:pick', 'backup:inspect', 'backup:restore', 'backup:auto-pick-dir', 'backup:auto-set', 'backup:auto-run',
   'captures:query', 'captures:get', 'captures:settings', 'captures:update', 'captures:update-many', 'captures:delete',
   'envs:get', 'envs:save', 'envs:pick-root', 'envs:scan', 'envs:preview', 'envs:apply',
-  'videos:list', 'videos:open', 'videos:mark-opened', 'videos:reveal', 'videos:trash', 'videos:trim', 'videos:rename', 'videos:annotate', 'videos:frames', 'videos:frames-reveal',
+  'videos:list', 'videos:open', 'videos:mark-opened', 'videos:reveal', 'videos:trash', 'videos:trim', 'videos:rename', 'videos:annotate', 'videos:cancel', 'videos:frames', 'videos:frames-reveal',
   'captures:copy', 'captures:reveal', 'captures:export', 'captures:save-annotated', 'captures:copy-ocr', 'captures:active-ticket', 'tickets:jira-url',
 ])
 

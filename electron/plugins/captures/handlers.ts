@@ -367,7 +367,7 @@ export function registerCaptureScheme(): void {
   protocol.registerSchemesAsPrivileged([
     { scheme: CAPTURE_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
     // Videos de Recortes: `stream` para que el reproductor pida de a pedazos (adelantar sin cargar todo).
-    { scheme: VIDEO_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+    { scheme: VIDEO_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } },
   ])
 }
 
@@ -550,7 +550,7 @@ export const handlers: PluginHandlers = {
       const h = createHash('sha1').update(img.toBitmap()).digest('hex')
       if (copy) { lastHash = h; clipboard.writeImage(img) }
       return addImage(img, h, {
-        title: `${src.title} (anotada)`, ticket: src.ticket, tags: [...src.tags], annotatedFrom: src.id, app: src.app, window: src.window,
+        title: `${src.title.replace(/ \(anotada\)$/, '')} (anotada)`, ticket: src.ticket, tags: [...src.tags], annotatedFrom: src.id, app: src.app, window: src.window,
       })
     })
 
