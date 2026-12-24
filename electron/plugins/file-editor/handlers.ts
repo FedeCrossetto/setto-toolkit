@@ -18,6 +18,7 @@ import { decodeFile, decodeBytes, detectEncoding, encodeFile, encodeText, isEolK
 import { addSnapshot, listSnapshots, readSnapshot, lineDelta } from './history'
 import { buildMatcher, replaceInText } from './replace'
 import { registerWorkspace } from './workspace'
+import { repoEngine } from '../repo-search/engine'
 
 /** EOL used when a file has no line breaks yet (the renderer applies its own pref for new buffers). */
 const PLATFORM_EOL: EolKind = process.platform === 'win32' ? 'crlf' : 'lf'
@@ -149,7 +150,8 @@ export const handlers: PluginHandlers = {
 
   register(ipcMain: IpcMain, services: CoreServices): void {
     const { settings } = services
-    registerWorkspace(ipcMain)
+    const engine = repoEngine(settings, app.getPath('userData'))
+    registerWorkspace(ipcMain, engine)
 
     // ── Directory reader ───────────────────────────────────────────────────
 
@@ -260,6 +262,7 @@ export const handlers: PluginHandlers = {
       if (previous && previous.length > 0 && !previous.equals(data)) {
         try { addSnapshot(historyBase(), safe, previous, { autosave: opts?.autosave === true }) } catch { /* ignore */ }
       }
+      engine.changed()
       const stat = fs.statSync(safe)
       addRecentFile(settings, {
         path: safe,
@@ -495,7 +498,6 @@ export const handlers: PluginHandlers = {
       const res: ReplaceInFilesResponse = { files: [], totalMatches: 0, written: 0, errors: [], limited: false }
 
       const processFile = (filePath: string): void => {
-        if (only && !only.has(filePath)) return
         let bytes: Buffer
         try {
           if (fs.statSync(filePath).size > MAX_FILE_SIZE) return
@@ -539,7 +541,11 @@ export const handlers: PluginHandlers = {
         }
       }
 
-      walkDir(root)
+      // Con la lista de archivos no hace falta recorrer la carpeta, que además traba la app.
+      const inside = root.replace(/[\\/]?$/, path.sep).toLowerCase()
+      if (only) for (const p of only) { if (p.toLowerCase().startsWith(inside)) processFile(p) }
+      else walkDir(root)
+      if (res.written) engine.changed()
       return res
     })
 

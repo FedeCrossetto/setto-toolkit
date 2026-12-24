@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowsLeftRight, ClockCounterClockwise, Code, Copy, DotsThree, File, FloppyDisk, FolderOpen, FolderPlus, GitBranch, HardDrive, Keyboard, MagnifyingGlass, Plus, SidebarSimple, TextAa, X } from '@phosphor-icons/react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowsLeftRight, ClockCounterClockwise, Code, Copy, DotsThree, File, FloppyDisk, FolderOpen, FolderPlus, Funnel, GitBranch, HardDrive, Keyboard, MagnifyingGlass, Plus, SidebarSimple, TextAa, X } from '@phosphor-icons/react'
 import { openSearchPanel } from '@codemirror/search'
 import { formatDocument } from '../../../src/plugins/file-editor/format'
 import type { EolKind, FileEncoding, HistoryEntry } from '../../../src/plugins/file-editor/types'
@@ -8,7 +8,7 @@ import { useActive } from '../../lib/hooks'
 import { call } from '../../lib/ipc'
 import { clearIntent, useNav } from '../../lib/nav'
 import { play } from '../../lib/sound'
-import { Button, cx, Empty, IconButton } from '../../ui'
+import { Button, cx, Empty, Field, IconButton, Tabs } from '../../ui'
 import { Modal } from '../../ui/modal'
 import { ContextMenu, Menu, Select, type MenuAction } from '../../ui/popover'
 import { toast, toastError } from '../../ui/toast'
@@ -19,7 +19,9 @@ import {
   previousDoc, reopen, replaceText, save, saveAll, setAutosave, setLang, setMeta, setWrap, start, tabName, takeTheirs, useEditor, type Doc,
 } from './docs'
 import { lang, LANG_OPTIONS, type LangId } from './languages'
+import { filterLines, LINE_TOOLS } from './lines'
 import { QuickOpen } from './QuickOpen'
+import { hasSymbols } from './symbols'
 import { Side, type SideTab } from './Side'
 
 const SIDE_KEY = 'setto2:editor-side'
@@ -31,7 +33,8 @@ const SHORTCUTS: [string, string][] = [
   ['Ctrl+P', 'Abrir un archivo por su nombre'], ['Ctrl+N', 'Archivo nuevo'], ['Ctrl+O', 'Abrir…'], ['Ctrl+S', 'Guardar'], ['Ctrl+Shift+S', 'Guardar todos'], ['Ctrl+Alt+S', 'Guardar como…'],
   ['Ctrl+W', 'Cerrar la pestaña'], ['Ctrl+Shift+T', 'Volver a abrir la última cerrada'], ['Ctrl+Tab', 'Ir a la pestaña usada antes'], ['Ctrl+Shift+E', 'Mostrar u ocultar el panel'],
   ['Ctrl+Alt+C', 'Comparar con el archivo anterior'], ['F8  F7', 'Diferencia siguiente, anterior'], ['Alt+→  Alt+←', 'Pasar la diferencia de un lado al otro'],
-  ['Ctrl+F  Ctrl+H', 'Buscar, reemplazar'], ['Ctrl+Shift+F', 'Buscar en las carpetas'], ['Ctrl+G', 'Ir a la línea'],
+  ['Ctrl+F  Ctrl+H', 'Buscar, reemplazar'], ['Ctrl+Shift+F', 'Buscar en las carpetas'], ['Ctrl+G', 'Ir a la línea'], ['Ctrl+R', 'Ir a un método o título'],
+  ['Ctrl+F2', 'Marcar la línea'], ['F2  Shift+F2', 'Marcador siguiente, anterior'],
   ['Ctrl+D', 'Seleccionar la siguiente igual'], ['Ctrl+clic', 'Agregar otro cursor'], ['Alt+↑  Alt+↓', 'Mover la línea'], ['Ctrl+Shift+D', 'Duplicar la línea'], ['Ctrl+Shift+K', 'Borrar la línea'],
   ['Ctrl+L', 'Seleccionar la línea'], ['Ctrl+/', 'Comentar'], ['Shift+Alt+F', 'Ordenar el formato'], ['Alt+Z', 'Ajustar las líneas largas'],
 ]
@@ -45,7 +48,8 @@ export function Editor(): JSX.Element {
   const [ready, setReady] = useState(ed.ready)
   const [side, setSide] = useState<{ on: boolean; tab: SideTab }>(() => { const s = localStorage.getItem(SIDE_KEY); return { on: s !== '0', tab: s === 'open' || s === 'search' ? s : 'folders' } })
   const [searchFocus, setSearchFocus] = useState(0)
-  const [quick, setQuick] = useState(false)
+  const [quick, setQuick] = useState<string | null>(null)
+  const [filtering, setFiltering] = useState<Doc | null>(null)
   const [help, setHelp] = useState(false)
   const [picking, setPicking] = useState(false)
   const [history, setHistory] = useState<Doc | null>(null)
@@ -106,7 +110,7 @@ export function Editor(): JSX.Element {
         if (e.key === 'PageDown' || e.key === 'PageUp') return () => { const i = ed.tabs.indexOf(ed.active ?? ''), n = ed.tabs.length; if (n) activate(ed.tabs[(i + (e.key === 'PageDown' ? 1 : -1) + n) % n]!) }
         if (k === 'f' || k === 'h') return (e.target as HTMLElement).closest?.('.cm-editor') ? null : () => { const v = target()?.view; if (v) openSearchPanel(v) }
         return ({
-          n: () => void newDoc(), t: () => void newDoc(), o: () => { openDialog().catch(toastError) }, p: () => setQuick(true),
+          n: () => void newDoc(), t: () => void newDoc(), o: () => { openDialog().catch(toastError) }, p: () => setQuick(''), r: () => setQuick('@'),
           w: () => { if (ed.active) void closeTab(ed.active) },
           s: () => { const x = target(); if (x) saveNow(x) },
         } as Record<string, () => void>)[k] ?? null
@@ -128,7 +132,7 @@ export function Editor(): JSX.Element {
     if (intent.action === 'open' && typeof p === 'string') void openPath(p)
     else if (intent.action === 'activate' && typeof p === 'string') activate(p)
     else if (intent.action === 'new') newDoc()
-    else if (intent.action === 'quick') setQuick(true)
+    else if (intent.action === 'quick') setQuick('')
     else if (intent.action === 'compare') startCompare()
     else if (intent.action === 'open-text' && p && typeof p === 'object') newDoc(p.content ?? '', p.name)
   }, [intent, ready, startCompare])
@@ -160,7 +164,8 @@ export function Editor(): JSX.Element {
           {d && <CompareMenu d={d} onPick={() => setPicking(true)} onHistory={() => setHistory(d)} />}
           <Menu items={[
             { label: 'Abrir…', icon: FolderOpen, hint: 'Ctrl+O', onClick: () => { openDialog().catch(toastError) } },
-            { label: 'Abrir por nombre', icon: MagnifyingGlass, hint: 'Ctrl+P', onClick: () => setQuick(true) },
+            { label: 'Abrir por nombre', icon: MagnifyingGlass, hint: 'Ctrl+P', onClick: () => setQuick('') },
+            { label: 'Ir a un método o título', hint: 'Ctrl+R', disabled: !d || !hasSymbols(d.lang), onClick: () => setQuick('@') },
             { label: 'Agregar carpeta', icon: FolderPlus, onClick: () => { addFolders().then(() => setSide({ on: true, tab: 'folders' }), toastError) } },
             null,
             { label: 'Guardar', icon: FloppyDisk, hint: 'Ctrl+S', disabled: !target(), onClick: () => { const x = target(); if (x) saveNow(x) } },
@@ -169,6 +174,7 @@ export function Editor(): JSX.Element {
             null,
             { label: 'Ordenar el formato', icon: TextAa, hint: 'Shift+Alt+F', disabled: !d || !!d.readOnly || !lang(d.lang).format, onClick: () => format(d) },
             ...(d && !d.readOnly ? LINE_TOOLS.map((t) => ({ label: t.label, onClick: () => lines(d, t.run) })) : []),
+            { label: 'Filtrar líneas…', icon: Funnel, disabled: !d, onClick: () => setFiltering(d!) },
             null,
             { label: ed.autosave ? 'Apagar el guardado automático' : 'Prender el guardado automático', onClick: () => setAutosave(!ed.autosave) },
             { label: 'Atajos de teclado', icon: Keyboard, onClick: () => setHelp(true) },
@@ -187,7 +193,8 @@ export function Editor(): JSX.Element {
         {d && <Status d={d} />}
       </div>
 
-      <QuickOpen open={quick} onClose={() => setQuick(false)} onLine={line} />
+      <QuickOpen open={quick} doc={target()} onClose={() => setQuick(null)} onLine={line} />
+      <FilterDialog key={filtering?.id ?? ''} doc={filtering} onClose={() => setFiltering(null)} />
       <PickDialog open={picking} onClose={() => setPicking(false)} />
       <History doc={history} onClose={() => setHistory(null)} />
       <Modal open={!!closing} onClose={() => answer('cancel')} title={`¿Guardar los cambios de ${closing?.d.name ?? ''}?`} subtitle="Si no los guardás, se pierden." width={420}
@@ -354,12 +361,21 @@ function Status({ d }: { d: Doc }): JSX.Element {
 
 // ── Líneas ───────────────────────────────────────────────────────────────────
 
-const LINE_TOOLS: { label: string; run: (l: string[]) => string[] }[] = [
-  { label: 'Ordenar las líneas', run: (l) => [...l].sort((a, b) => a.localeCompare(b, 'es', { numeric: true })) },
-  { label: 'Quitar líneas repetidas', run: (l) => [...new Set(l)] },
-  { label: 'Pasar a mayúsculas', run: (l) => l.map((x) => x.toLocaleUpperCase('es')) },
-  { label: 'Pasar a minúsculas', run: (l) => l.map((x) => x.toLocaleLowerCase('es')) },
-]
+/** Las líneas filtradas van a una pestaña nueva: el archivo no se toca. */
+function FilterDialog({ doc, onClose }: { doc: Doc | null; onClose: () => void }): JSX.Element {
+  const [text, setText] = useState(''), [keep, setKeep] = useState(true)
+  const all = useMemo(() => doc?.state.doc.toString().split('\n') ?? [], [doc])
+  const out = useMemo(() => (text.trim() ? filterLines(all, text, keep) : []), [all, text, keep])
+  const run = (): void => { if (!doc || !out.length) return; onClose(); const x = newDoc(out.join('\n'), `${doc.name.replace(/(\.[^.]*)?$/, (e) => ` (filtrado)${e}`)}`); setLang(x, doc.lang) }
+  return (
+    <Modal open={!!doc} onClose={onClose} title="Filtrar líneas" subtitle="El resultado se abre en una pestaña nueva; el archivo no se toca." width={440} onSubmit={run}
+      footer={<><span role="status" className="flex-1 text-[12.5px] text-ink-3">{text.trim() ? `${plural(out.length, 'línea', 'líneas')} de ${all.length.toLocaleString('es-AR')}` : ''}</span><Button onClick={onClose}>Cancelar</Button><Button variant="primary" type="submit" disabled={!out.length}>Abrir</Button></>}>
+      <Tabs value={keep ? 'with' : 'without'} onChange={(v) => setKeep(v === 'with')} label="Qué líneas dejar" items={[{ id: 'with', label: 'Las que contienen' }, { id: 'without', label: 'Las que no contienen' }]} />
+      <div className="mt-3"><Field label="Texto" hint="Para buscar varios, separalos con |"><input className="field" autoFocus placeholder="error | timeout" value={text} onChange={(e) => setText(e.target.value)} /></Field></div>
+    </Modal>
+  )
+}
+
 /** Aplica a las líneas elegidas, o a todo el archivo si no hay nada seleccionado. */
 function lines(d: Doc, run: (l: string[]) => string[]): void {
   const { doc, selection } = d.state, r = selection.main

@@ -375,6 +375,7 @@
 .code .cm-searchMatch-selected { background: color-mix(in srgb, var(--amber) 55%, transparent); }
 .code .cm-foldGutter { color: var(--ink-3); }
 .code .cm-foldPlaceholder { padding: 0 6px; border: 0; border-radius: 5px; background: var(--well); color: var(--ink-3); }
+.code .cm-lineNumbers .cm-mark { color: var(--blue); font-weight: 600; box-shadow: inset -2px 0 0 var(--blue); }
 .code .cm-log-error { color: var(--red); }
 .code .cm-log-warn { color: var(--amber); }
 .code .cm-panels { background: transparent; color: var(--ink); border-color: var(--line) !important; font-family: var(--font-sans); }

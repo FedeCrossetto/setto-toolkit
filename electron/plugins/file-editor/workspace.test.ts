@@ -2,7 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
-import { listDir, searchDir, walk } from './workspace'
+import { walk } from '../repo-search/engine'
+import { listDir, searchDir } from './workspace'
 import { buildMatcher } from './replace'
 
 let dir = ''
@@ -30,6 +31,11 @@ describe('workspace', () => {
   it('busca sin distinguir mayúsculas, con la codificación real y sin binarios', async () => {
     const r = await searchDir(dir, buildMatcher('total', false), () => true)
     expect(r.results.map((x) => [x.name, x.lineNumber, x.lineText]).sort()).toEqual([['dos.txt', 1, 'Total ñ'], ['uno.cs', 2, 'var Total = 1;']])
+  })
+  it('filtra por tipo de archivo y saltea las carpetas pedidas', async () => {
+    const f = async (o: object): Promise<string[]> => (await searchDir(dir, buildMatcher('total', false), () => true, o)).results.map((x) => x.name).sort()
+    expect(await f({ files: 'cs' })).toEqual(['uno.cs'])
+    expect(await f({ skip: new Set([path.join(dir, 'src', 'sub').toLowerCase()]) })).toEqual(['uno.cs'])
   })
   it('se corta si la búsqueda ya no interesa', async () => {
     expect((await searchDir(dir, buildMatcher('total', false), () => false)).results).toEqual([])

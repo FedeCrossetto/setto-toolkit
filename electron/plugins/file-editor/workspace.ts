@@ -2,36 +2,22 @@ import fs from 'fs'
 import path from 'path'
 import { execFile } from 'child_process'
 import type { IpcMain } from 'electron'
-import type { FileTreeNode, FindResult } from '../../../src/plugins/file-editor/types'
+import type { FileTreeNode, FindFound, FindRequest, FindResult, FindSummary } from '../../../src/plugins/file-editor/types'
 import { registerHandler } from '../../core/ipc-handler'
-import { decodeBytes, decodeFile, detectEncoding, looksBinary } from './encoding'
+import { fileFilter, findRepos, inTurns, Job, names, repoOf, searchText, readText, untracked, walk, type RepoEngine } from '../repo-search/engine'
+import { decodeFile } from './encoding'
 import { validatePath } from './path-guard'
-import { buildMatcher, type MatchOptions } from './replace'
+import { buildMatcher } from './replace'
 
 /**
  * Carpetas grandes sin trabar la app (editor de la v2): el árbol se lee de a un nivel y
- * los recorridos son asíncronos. Una búsqueda nueva cancela la anterior.
+ * los recorridos son asíncronos. Los repos de git se buscan con el motor de Repositorios, que no abre
+ * archivo por archivo; el resto de las carpetas se lee del disco. Una búsqueda nueva cancela la anterior.
  */
-const SKIP_DIRS = new Set(['node_modules', '.git', '.vs', '__pycache__', '.next', 'dist', 'build', 'bin', 'obj', 'packages', '.cache', 'coverage'])
 const MAX_ENTRIES = 3000
-const MAX_FILES = 30_000
+const MAX_FILES = 150_000
 const MAX_RESULTS = 1000
-const MAX_FILE_SIZE = 5 * 1024 * 1024
-const MAX_LINE = 5000
-
-/** Archivos de `dir`, de a uno, salteando dependencias y compilados. */
-export async function* walk(dir: string, alive: () => boolean = () => true): AsyncGenerator<string> {
-  const queue = [dir]
-  while (queue.length && alive()) {
-    const d = queue.shift()!
-    let entries: fs.Dirent[]
-    try { entries = await fs.promises.readdir(d, { withFileTypes: true }) } catch { continue }
-    for (const e of entries) {
-      if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name)) queue.push(path.join(d, e.name)) }
-      else if (e.isFile()) yield path.join(d, e.name)
-    }
-  }
-}
+const READERS = 8
 
 export async function listDir(dir: string): Promise<FileTreeNode[]> {
   const entries = await fs.promises.readdir(dir, { withFileTypes: true })
@@ -41,28 +27,38 @@ export async function listDir(dir: string): Promise<FileTreeNode[]> {
     .slice(0, MAX_ENTRIES)
 }
 
-export async function searchDir(dir: string, re: RegExp, alive: () => boolean): Promise<{ results: FindResult[]; limited: boolean }> {
-  const results: FindResult[] = []
-  for await (const file of walk(dir, alive)) {
-    try {
-      if ((await fs.promises.stat(file)).size > MAX_FILE_SIZE) continue
-      const bytes = await fs.promises.readFile(file)
-      const enc = detectEncoding(bytes)
-      if (looksBinary(bytes, enc)) continue
-      const lines = decodeBytes(bytes, enc).split(/\r?\n|\r/)
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i]!.slice(0, MAX_LINE)
-        re.lastIndex = 0
-        const m = re.exec(line)
-        if (!m) continue
-        // Recorte alrededor de lo encontrado: en una línea larga igual se ve.
-        const from = Math.max(0, m.index - 40)
-        results.push({ path: file, name: path.basename(file), lineNumber: i + 1, lineText: (from ? '…' : '') + line.slice(from, from + 220).trim() })
-        if (results.length >= MAX_RESULTS) return { results, limited: true }
-      }
-    } catch { /* ilegible: se saltea */ }
+/** Lee los archivos de una carpeta, varios a la vez. `skip`: carpetas que se buscan por otro lado. */
+export async function searchDir(dir: string, re: RegExp, alive: () => boolean, o: { skip?: Set<string>; files?: string; onFound?: (l: FindResult[]) => void } = {}): Promise<{ results: FindResult[]; limited: boolean }> {
+  const results: FindResult[] = [], wanted = fileFilter(o.files ?? '')
+  const files = walk(dir, alive, o.skip)
+  await Promise.all(Array.from({ length: READERS }, async () => {
+    for (let f = await files.next(); !f.done && alive() && results.length < MAX_RESULTS; f = await files.next()) {
+      if (!wanted(path.relative(dir, f.value).replaceAll('\\', '/'))) continue
+      const text = await readText(f.value).catch(() => null)
+      if (text === null || !alive()) continue
+      const hits = searchText(text, f.value, re).map((h) => ({ path: h.path, name: path.basename(h.path), lineNumber: h.line, lineText: h.text }))
+      if (hits.length) { results.push(...hits); o.onFound?.(results) }
+    }
+  }))
+  return { results: results.slice(0, MAX_RESULTS), limited: results.length >= MAX_RESULTS }
+}
+
+/** Sin las que ya están adentro de otra. */
+function topDirs(dirs: unknown): string[] {
+  const l = [...new Set((Array.isArray(dirs) ? dirs.slice(0, 20) : []).map((d) => validatePath(d)))]
+  return l.filter((d) => !l.some((x) => x !== d && d.toLowerCase().startsWith(x.toLowerCase().replace(/\\?$/, '\\'))))
+}
+/** Las carpetas repartidas: lo que está en repos de git, y lo que hay que leer del disco. */
+async function split(dirs: unknown): Promise<{ repos: { repo: { name: string; path: string; usedAt: number }; sub: string }[]; loose: string[]; skip: Set<string> }> {
+  const repos: { repo: { name: string; path: string; usedAt: number }; sub: string }[] = [], loose: string[] = []
+  for (const d of topDirs(dirs)) {
+    const inside = repoOf(d)
+    if (inside) { repos.push(inside); continue }
+    loose.push(d)
+    repos.push(...(await findRepos(d)).map((repo) => ({ repo, sub: '' })))
   }
-  return { results, limited: false }
+  repos.sort((a, b) => b.repo.usedAt - a.repo.usedAt)
+  return { repos, loose, skip: new Set(repos.map((r) => r.repo.path.toLowerCase())) }
 }
 
 function gitShow(file: string): Promise<Buffer> {
@@ -72,31 +68,42 @@ function gitShow(file: string): Promise<Buffer> {
   })
 }
 
-export function registerWorkspace(ipcMain: IpcMain): void {
-  let search = 0
+export function registerWorkspace(ipcMain: IpcMain, engine: RepoEngine): void {
+  let job = new Job()
   registerHandler(ipcMain, 'editor:list-dir', (_e, dir: string) => listDir(validatePath(dir)))
 
   /** Todos los archivos de las carpetas abiertas, para Ctrl+P. */
   registerHandler(ipcMain, 'editor:list-files', async (_e, dirs: string[]): Promise<string[]> => {
-    const out: string[] = []
-    const until = Date.now() + 8000
-    for (const d of Array.isArray(dirs) ? dirs.slice(0, 20) : []) {
-      for await (const f of walk(validatePath(d), () => Date.now() < until)) { out.push(f); if (out.length >= MAX_FILES) return out }
-    }
-    return out
+    const out: string[] = [], { repos, loose, skip } = await split(dirs), until = Date.now() + 8000
+    await inTurns(repos, 6, async ({ repo, sub }) => {
+      const base = sub ? `${sub.toLowerCase()}/` : ''
+      for (const f of [...await names(repo.path, ['ls-files', '-z']), ...await untracked(repo.path, true)]) if (!base || f.toLowerCase().startsWith(base)) out.push(path.join(repo.path, f))
+    }, () => out.length < MAX_FILES)
+    for (const d of loose) for await (const f of walk(d, () => Date.now() < until && out.length < MAX_FILES, skip)) out.push(f)
+    return [...new Set(out)].slice(0, MAX_FILES)
   })
 
-  registerHandler(ipcMain, 'editor:search', async (_e, req: { dirs: string[]; query: string; useRegex: boolean } & MatchOptions): Promise<{ results: FindResult[]; limited: boolean; stale: boolean }> => {
-    const id = ++search
+  registerHandler(ipcMain, 'editor:search-cancel', () => job.cancel())
+  /** Los resultados se mandan a medida que aparecen (`editor:found`), agrupados por `key`: lo nuevo reemplaza a lo anterior de esa clave. */
+  registerHandler(ipcMain, 'editor:search', async (e, id: number, req: FindRequest): Promise<FindSummary> => {
+    job.cancel()
+    const mine = (job = new Job())
     const re = buildMatcher(req?.query, !!req?.useRegex, req)
-    const results: FindResult[] = []
-    let limited = false
-    for (const d of Array.isArray(req.dirs) ? req.dirs.slice(0, 20) : []) {
-      const r = await searchDir(validatePath(d), re, () => id === search)
-      results.push(...r.results)
-      limited ||= r.limited
-    }
-    return { results: results.slice(0, MAX_RESULTS), limited, stale: id !== search }
+    if (/[\r\n\0]/.test(req.query)) throw new Error('Buscá un texto de una sola línea')
+    const { repos, loose, skip } = await split(req.dirs)
+    const send = (key: string, results: FindResult[]): void => { if (mine.alive && !e.sender.isDestroyed()) e.sender.send('editor:found', { id, key, results } satisfies FindFound) }
+    if (repos.length) engine.remember(repos.map((r) => r.repo))
+    const [git, ...disk] = await Promise.all([
+      repos.length ? engine.search(repos, req, re, mine, {
+        perRepo: MAX_RESULTS, max: MAX_RESULTS, folder: true,
+        onFound: (repo, f) => send(repo.path, f.hits.map((h) => { const p = path.join(repo.path, h.path); return { path: p, name: path.basename(p), lineNumber: h.line, lineText: h.text } })),
+      }) : null,
+      ...loose.map((d) => {
+        let last = 0
+        return searchDir(d, re, () => mine.alive, { skip, files: req.files, onFound: (l) => { if (Date.now() - last > 250) { last = Date.now(); send(d, l) } } }).then((r) => { send(d, r.results); return r })
+      }),
+    ])
+    return { limited: !!git?.limited || disk.some((r) => r.limited), stale: !mine.alive, failed: git?.failed.map((f) => f.repo) ?? [] }
   })
 
   /** El archivo como está en el último commit. */

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowsLeftRight, CaretRight, Copy, File, FilePlus, Folder, FolderOpen, FolderPlus, PencilSimple, TerminalWindow, Trash, X } from '@phosphor-icons/react'
-import type { FileTreeNode, FindResult, ReplaceInFilesResponse } from '../../../src/plugins/file-editor/types'
+import type { FileTreeNode, FindFound, FindRequest, FindResult, FindSummary, ReplaceInFilesResponse } from '../../../src/plugins/file-editor/types'
 import { plural } from '../../lib/format'
 import { useDebounced } from '../../lib/hooks'
 import { call, errText } from '../../lib/ipc'
@@ -163,11 +163,14 @@ function Search({ focus }: { focus: number }): JSX.Element {
   const [matchCase, setMatchCase] = useState(false)
   const [wholeWord, setWholeWord] = useState(false)
   const [replace, setReplace] = useState<string | null>(null)
-  const [state, setState] = useState<{ results: FindResult[]; limited: boolean } | null>(null)
+  const [types, setTypes] = useState('')
+  const [found, setFound] = useState<Map<string, FindResult[]> | null>(null)
+  const [limited, setLimited] = useState(false)
+  const turn = useRef(0)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [round, setRound] = useState(0)
-  const term = useDebounced(q, 250)
+  const term = useDebounced(q, 250), files = useDebounced(types, 400)
   const folders = ed.folders.join('|')
   useEffect(() => {
     if (!focus) return
@@ -177,18 +180,26 @@ function Search({ focus }: { focus: number }): JSX.Element {
     requestAnimationFrame(() => input.current?.select())
   }, [focus])
   useEffect(() => {
-    if (term.length < 2 || !ed.folders.length) { setState(null); setError(''); setBusy(false); return }
-    let alive = true
+    const id = ++turn.current
+    if (term.length < 2 || !ed.folders.length) { setFound(null); setError(''); setBusy(false); void call('editor:search-cancel').catch(() => undefined); return }
+    let alive = true, fresh = true
     setBusy(true)
-    call<{ results: FindResult[]; limited: boolean; stale: boolean }>('editor:search', { dirs: ed.folders, query: term, useRegex: regex, matchCase, wholeWord })
-      .then((r) => { if (alive && !r.stale) { setState(r); setError(''); setBusy(false) } }, (e: unknown) => { if (alive) { setState(null); setError(errText(e)); setBusy(false) } })
-    return () => { alive = false }
-  }, [term, regex, matchCase, wholeWord, folders, round])
+    // Lo anterior queda a la vista hasta que aparece lo nuevo.
+    const off = window.api.on('editor:found', (...a: unknown[]) => {
+      const f = a.find((x): x is FindFound => !!x && typeof x === 'object' && 'results' in x)
+      if (f?.id !== id || !alive) return
+      const clean = fresh; fresh = false
+      setFound((m) => new Map(clean ? [] : m).set(f.key, f.results))
+    })
+    call<FindSummary>('editor:search', id, { dirs: ed.folders, query: term, useRegex: regex, matchCase, wholeWord, files } satisfies FindRequest)
+      .then((r) => { if (alive && !r.stale) { if (fresh) setFound(new Map()); setLimited(r.limited); setError(r.failed.length ? `No se pudo buscar en ${r.failed.join(', ')}` : ''); setBusy(false) } }, (e: unknown) => { if (alive) { setFound(null); setError(errText(e)); setBusy(false) } })
+    return () => { alive = false; off() }
+  }, [term, files, regex, matchCase, wholeWord, folders, round])
   const groups = useMemo(() => {
     const m = new Map<string, FindResult[]>()
-    for (const r of state?.results ?? []) { const l = m.get(r.path); if (l) l.push(r); else m.set(r.path, [r]) }
+    for (const part of found?.values() ?? []) for (const r of part) { const l = m.get(r.path); if (l) l.push(r); else m.set(r.path, [r]) }
     return [...m]
-  }, [state])
+  }, [found])
 
   const runReplace = async (): Promise<void> => {
     const req = { query: term, replacement: replace ?? '', useRegex: regex, matchCase, wholeWord, paths: groups.map(([p]) => p) }
@@ -213,18 +224,19 @@ function Search({ focus }: { focus: number }): JSX.Element {
   }
 
   if (!ed.folders.length) return <div className="px-2 pt-4 text-center text-ink-3"><p>Agregá la carpeta donde querés buscar.</p><Button icon={FolderPlus} className="mt-3" onClick={() => { addFolders().catch(toastError) }}>Agregar carpeta</Button></div>
-  const total = state?.results.length ?? 0
+  const total = groups.reduce((s, [, l]) => s + l.length, 0)
   return (
     <div className="flex flex-col gap-1.5">
       <SearchInput ref={input} value={q} onChange={setQ} placeholder="Buscar en las carpetas…" />
       {replace !== null && (
         <div className="flex gap-1.5">
           <input className="field h-8!" aria-label="Reemplazar por" placeholder="Reemplazar por…" autoFocus value={replace} onChange={(e) => setReplace(e.target.value)} />
-          <Button disabled={!total || state?.limited || busy || term !== q} title={state?.limited ? 'Son demasiados resultados: afiná la búsqueda para poder reemplazar' : undefined} onClick={() => void runReplace()}>Reemplazar</Button>
+          <Button disabled={!total || limited || busy || !!error || term !== q || files !== types} title={limited ? 'Son demasiados resultados: afiná la búsqueda para poder reemplazar' : undefined} onClick={() => void runReplace()}>Reemplazar</Button>
         </div>
       )}
+      <input className="field h-8!" aria-label="Sólo en estos archivos" placeholder="Archivos: cs, sql" title="Extensiones o partes del nombre, separadas por comas" value={types} onChange={(e) => setTypes(e.target.value)} />
       <div className="flex items-center px-1 text-[12px] text-ink-3">
-        <span role="status" className="flex-1 truncate">{busy ? 'Buscando…' : error ? '' : state ? (total ? `${state.limited ? 'Más de ' : ''}${plural(total, 'línea', 'líneas')} en ${plural(groups.length, 'archivo', 'archivos')}` : 'Sin resultados') : ''}</span>
+        <span role="status" className="flex-1 truncate">{busy ? (total ? `Buscando… ${total}` : 'Buscando…') : error ? '' : found ? (total ? `${limited ? 'Más de ' : ''}${plural(total, 'línea', 'líneas')} en ${plural(groups.length, 'archivo', 'archivos')}` : 'Sin resultados') : ''}</span>
         <Toggle on={matchCase} label="Distinguir mayúsculas" onClick={() => setMatchCase(!matchCase)}>Aa</Toggle>
         <Toggle on={wholeWord} label="Palabra entera" onClick={() => setWholeWord(!wholeWord)}>ab|</Toggle>
         <Toggle on={regex} label="Expresión regular" onClick={() => setRegex(!regex)}>.*</Toggle>

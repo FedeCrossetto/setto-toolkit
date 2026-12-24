@@ -2,8 +2,8 @@ import { basicSetup } from 'codemirror'
 import { copyLineDown, indentWithTab, selectLine } from '@codemirror/commands'
 import { HighlightStyle, indentUnit, syntaxHighlighting } from '@codemirror/language'
 import { gotoLine, openSearchPanel, search } from '@codemirror/search'
-import { Compartment, EditorState, Prec, RangeSetBuilder, type Extension } from '@codemirror/state'
-import { Decoration, EditorView, keymap, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view'
+import { Compartment, EditorSelection, EditorState, Prec, RangeSet, RangeSetBuilder, StateEffect, StateField, type Extension } from '@codemirror/state'
+import { Decoration, EditorView, gutterLineClass, GutterMarker, keymap, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view'
 import { tags as t } from '@lezer/highlight'
 import { detectIndentUnit } from '../../../src/plugins/file-editor/format'
 import { parseLogLevel } from '../../../src/plugins/file-editor/logParsing'
@@ -46,6 +46,36 @@ const ES = {
   to: 'a', 'folded code': 'código plegado', unfold: 'desplegar', 'Fold line': 'Plegar', 'Unfold line': 'Desplegar',
 }
 
+// ── Marcadores ──
+class Mark extends GutterMarker { elementClass = 'cm-mark' }
+const MARK = new Mark()
+const toggleMark = StateEffect.define<number>()
+const marks = StateField.define<RangeSet<GutterMarker>>({
+  create: () => RangeSet.empty,
+  update(set, tr) {
+    set = set.map(tr.changes)
+    for (const e of tr.effects) if (e.is(toggleMark)) {
+      const { from, to } = tr.state.doc.lineAt(e.value)
+      let had = false
+      set.between(from, to, () => { had = true })
+      set = had ? set.update({ filter: () => false, filterFrom: from, filterTo: to }) : set.update({ add: [MARK.range(from)] })
+    }
+    return set
+  },
+  provide: (f) => gutterLineClass.from(f),
+})
+export function markLine(v: EditorView): boolean { v.dispatch({ effects: toggleMark.of(v.state.selection.main.head) }); return true }
+/** Al marcador siguiente o anterior; al llegar al final, da la vuelta. */
+export function goMark(v: EditorView, dir: 1 | -1): boolean {
+  const at: number[] = [], doc = v.state.doc
+  v.state.field(marks).between(0, doc.length, (from) => { const l = doc.lineAt(from).from; if (at.at(-1) !== l) at.push(l) })
+  if (!at.length) return false
+  const here = doc.lineAt(v.state.selection.main.head).from
+  const to = dir > 0 ? at.find((x) => x > here) ?? at[0]! : at.findLast((x) => x < here) ?? at.at(-1)!
+  v.dispatch({ selection: EditorSelection.cursor(to), effects: EditorView.scrollIntoView(to, { y: 'center' }) })
+  return true
+}
+
 /** Partes que se cambian sin rearmar el editor. `compare` sólo tiene algo mientras el archivo se está comparando. */
 export const parts = { lang: new Compartment(), wrap: new Compartment(), compare: new Compartment() }
 export const langExt = (id: LangId): Extension => (id === 'log' ? logLevels : lang(id).ext())
@@ -58,8 +88,9 @@ export function createState(text: string, o: { lang: LangId; wrap: boolean; read
       Prec.high(keymap.of([
         { key: 'Ctrl-h', run: (v) => { openSearchPanel(v); setTimeout(() => v.dom.querySelector<HTMLInputElement>('.cm-search [name=replace]')?.select()); return true } },
         { key: 'Ctrl-g', run: gotoLine }, { key: 'Ctrl-Shift-d', run: copyLineDown }, { key: 'Ctrl-l', run: selectLine },
+        { key: 'Ctrl-F2', run: markLine }, { key: 'F2', run: (v) => goMark(v, 1), shift: (v) => goMark(v, -1) },
       ])),
-      basicSetup, keymap.of([indentWithTab]), search({ top: true }), EditorState.phrases.of(ES),
+      basicSetup, marks, keymap.of([indentWithTab]), search({ top: true }), EditorState.phrases.of(ES),
       Prec.high(syntaxHighlighting(COLORS)),
       EditorState.tabSize.of(4), indentUnit.of(detectIndentUnit(text.slice(0, 50_000))), EditorState.readOnly.of(o.readOnly),
       parts.lang.of(langExt(o.lang)), parts.wrap.of(wrapExt(o.wrap)), parts.compare.of([]),

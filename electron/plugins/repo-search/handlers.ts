@@ -1,6 +1,7 @@
 import type { PluginHandlers, CoreServices } from '../../core/types'
-import type { IpcMain } from 'electron'
+import { app, type IpcMain } from 'electron'
 import { registerHandler } from '../../core/ipc-handler'
+import { repoEngine } from './engine'
 import { registerLocalRepos } from './local'
 
 // Injected at build time from .env — allow end-users to skip manual setup.
@@ -413,7 +414,7 @@ export const handlers: PluginHandlers = {
   pluginId: 'repo-search',
 
   register(ipcMain: IpcMain, { settings, db }: CoreServices): void {
-    registerLocalRepos(ipcMain, settings)
+    registerLocalRepos(ipcMain, repoEngine(settings, app.getPath('userData')))
 
     // ── GitHub OAuth Device Flow ───────────────────────────────────────────
     // Starts the flow: returns the user_code to display and the device_code

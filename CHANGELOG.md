@@ -2,6 +2,17 @@
 
 Novedades de Setto por versión. Lo lee Ajustes → Acerca de → "Ver novedades".
 
+## 3.4.0 (sin publicar)
+
+### Cambios
+- Repositorios: también encuentra los cambios sin confirmar y los archivos nuevos, y los marca.
+- Repositorios: la flecha de cada resultado, o Espacio, muestra las líneas de alrededor sin abrir el archivo.
+- Editor: buscar en las carpetas es mucho más rápido, muestra los resultados a medida que aparecen y se puede limitar por tipo de archivo. Reemplazar en archivos ya no traba la app.
+- Editor: Ctrl+R va a un método, un procedimiento o un título. Ctrl+F2 marca una línea y F2 salta entre marcadores.
+- Editor: filtrar las líneas de un log a una pestaña nueva, armar una lista para SQL con una columna pegada y quitar líneas vacías.
+- Editor y Repositorios: una palabra con acento aparece también en los archivos Windows-1252.
+- Repositorios: la primera búsqueda del día es mucho más rápida. Setto guarda una copia compacta de la última versión de cada repo y la mantiene al día sola.
+
 ## 3.3.1 (sin publicar)
 
 ### Cambios

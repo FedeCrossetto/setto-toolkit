@@ -89,6 +89,11 @@ export interface FindResult {
   lineText: string
 }
 
+/** Búsqueda en carpetas de la v2 */
+export interface FindRequest { dirs: string[]; query: string; useRegex: boolean; matchCase?: boolean; wholeWord?: boolean; /** `*.cs, sql` */ files?: string }
+export interface FindFound { id: number; key: string; results: FindResult[] }
+export interface FindSummary { limited: boolean; stale: boolean; failed: string[] }
+
 export interface RecentFile {
   path: string
   name: string
