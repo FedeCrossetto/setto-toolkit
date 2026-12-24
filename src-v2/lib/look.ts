@@ -52,8 +52,9 @@ const BASE: Look = { mode: 'light', light: 'claro', dark: 'oscuro', scale: SCALE
 const KEY = 'setto2:look'
 const media = window.matchMedia('(prefers-color-scheme: dark)')
 /** El widget y la ventanita de textos guardados tienen medidas fijas: usan el tema pero no la densidad. */
-const fixed = /^#(widget|picker)$/.test(window.location.hash)
-const widget = window.location.hash === '#widget'
+const fixed = /^#(widget|picker|snip)$/.test(window.location.hash)
+/** Sin agrandar: el widget por sus medidas, el recorte porque cada punto tiene que caer sobre la pantalla. */
+const widget = fixed && window.location.hash !== '#picker'
 
 const clamp = (v: unknown, r: typeof SCALE): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(r.max, Math.max(r.min, Math.round(v / r.step) * r.step)) : r.base)
 const theme = (v: unknown, dark: boolean): ThemeId => THEMES.find((t) => t.id === v && t.dark === dark)?.id ?? (dark ? 'oscuro' : 'claro')

@@ -182,7 +182,7 @@ function backfillThumbs(): void {
 // ── Guardar una captura ──────────────────────────────────────────────────────
 
 const mainWindow = (): BrowserWindow | undefined =>
-  BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && !w.webContents.getURL().includes('#snippet-picker'))
+  BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && !/#(snippet-picker|picker|dock|widget|snip)$/.test(w.webContents.getURL()))
 
 function notifySaved(e: CaptureEntry): void {
   if (!readSettings().notify || !Notification.isSupported()) return
@@ -214,6 +214,26 @@ function addImage(img: Electron.NativeImage, hash: string, extra: Partial<Captur
   broadcastChanged()
   queueOcr(entry.id)
   return entry
+}
+
+/**
+ * Recorte propio (core/snip.ts): copia la imagen y la guarda. `under`: las apps que se ven en la zona.
+ * null = quedó sólo copiada, porque el guardado está apagado o aparece una app excluida.
+ */
+export function saveSnip(img: Electron.NativeImage, raw: { app: string; title: string } | null, under: string[]): CaptureEntry | null {
+  clipboard.writeImage(img)
+  // Windows puede devolverla con otros bytes: se anota la que va a leer `poll`, para que no entre dos veces.
+  const back = clipboard.readImage()
+  const h = createHash('sha1').update((back.isEmpty() ? img : back).toBitmap()).digest('hex')
+  setLastHash(h)
+  const { auto, excludeApps } = readSettings()
+  if (!auto || under.some((app) => isExcludedApp(app, excludeApps) || isExcludedApp(normalizeSource({ app })?.app, excludeApps))) return null
+  const had = entries.find((e) => e.hash === h)
+  if (had) return had
+  const source = normalizeSource(raw)
+  const e = addImage(img, h, { title: buildTitle(source, new Date()), app: source?.app, window: source?.window })
+  for (const cb of addedListeners) { try { cb() } catch { /* nada */ } }
+  return e
 }
 
 async function poll(): Promise<void> {

@@ -16,6 +16,7 @@ import { logger } from './core/logger'
 import { quickCaptureShortcut, setupQuickCapture, teardownQuickCapture } from './core/quick-capture'
 import { registerNotifications } from './core/notifications'
 import { pickerShortcut, registerSnippetPicker, teardownSnippetPicker } from './core/snippet-picker'
+import { registerSnip, snipShortcut, teardownSnip } from './core/snip'
 import { registerClipboardHistory, teardownClipboardHistory } from './core/clipboard-history'
 import { clipboardShortcuts, registerClipboardActions, teardownClipboardActions } from './core/clipboard-actions'
 import { closeStartupSplash, showStartupSplash } from './core/startup-splash'
@@ -312,7 +313,7 @@ function createWindow(): void {
   })
   // Sin la ventana principal no tiene sentido mantener el selector de snippets vivo
   // (además impediría que se dispare window-all-closed).
-  mainWindow.on('closed', () => { mainWindow = null; teardownSnippetPicker(); destroyDock() })
+  mainWindow.on('closed', () => { mainWindow = null; teardownSnippetPicker(); teardownSnip(); destroyDock() })
 
   // Fallback: show the window after 3 s even if ready-to-show hasn't fired yet.
   // Prevents an invisible window when the renderer has a startup error.
@@ -516,13 +517,15 @@ app.whenReady().then(() => {
   // Notificaciones nativas + textos guardados desde cualquier app (Ctrl+Alt+V)
   registerNotifications(ipcMain, liveWindow, getWindowIcon())
   registerSnippetPicker(ipcMain, getWindowIcon(), CLASSIC_UI)
+  // Recorte de pantalla (Ctrl+Alt+C)
+  registerSnip(ipcMain, getWindowIcon())
   registerClipboardHistory(ipcMain, () => settings.get('app.clipboard_history') !== '0')
   registerClipboardActions(ipcMain)
   // Barra flotante a la derecha (Ajustes → Escritorio)
   registerDock(ipcMain, settings, getWindowIcon(), liveWindow, CLASSIC_UI)
   // Los atajos que quedaron activos de verdad (cada uno tiene suplentes por si otra app lo usa).
   ipcMain.handle('app:shortcuts', () => {
-    const all = { widget: dockShortcut(), note: quickCaptureShortcut(), saved: pickerShortcut(), ...clipboardShortcuts() }
+    const all = { widget: dockShortcut(), note: quickCaptureShortcut(), saved: pickerShortcut(), snip: snipShortcut(), ...clipboardShortcuts() }
     return Object.fromEntries(Object.entries(all).map(([k, v]) => [k, v?.replace('CommandOrControl', process.platform === 'darwin' ? 'Cmd' : 'Ctrl') ?? null]))
   })
   registerBackup(ipcMain, db)
@@ -543,4 +546,4 @@ app.on('window-all-closed', () => {
 
 app.on('before-quit', () => { quitting = true })
 
-app.on('will-quit', () => { teardownQuickCapture(); teardownSnippetPicker(); teardownClipboardHistory(); teardownClipboardActions(); syncService?.stop() })
+app.on('will-quit', () => { teardownQuickCapture(); teardownSnippetPicker(); teardownSnip(); teardownClipboardHistory(); teardownClipboardActions(); syncService?.stop() })

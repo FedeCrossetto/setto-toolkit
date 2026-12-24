@@ -67,6 +67,7 @@ const INVOKE_CHANNELS = new Set([
   'clipboard:history', 'clipboard:clear', 'clipboard:remove', 'clipboard:copy', 'clipboard:set-enabled',
   'clipboard:pin', 'clipboard:open-path', 'clipboard:queue-set', 'clipboard:queue-state', 'clipboard:queue-advance', 'clipboard:queue-clear',
   'clipboard:ocr-image', 'clipboard:shortcuts', 'snippet-picker:paste-current', 'clipboard:search',
+  'snip:shot', 'snip:photo', 'snip:take', 'snip:preview',
   'dock:state', 'dock:enabled', 'dock:set-enabled', 'dock:paste',
   'sync:status', 'sync:run', 'sync:set-enabled',
   'sql:list', 'sql:save', 'sql:delete', 'sql:test', 'sql:copy', 'sql:query', 'sql:cancel', 'sql:tabs-get', 'sql:tabs-save', 'sql:history-get', 'sql:history-clear', 'sql:meta', 'sql:favs-get', 'sql:favs-save',
@@ -87,6 +88,7 @@ const SEND_CHANNELS = new Set([
   'terminal:input', 'terminal:resize',
   'updater:install',
   'snippet-picker:close', 'snippet-picker:ready',
+  'snip:ready', 'snip:close',
   'captures:start-drag',
   'app:open-in-main',
   'dock:expand', 'dock:collapse', 'dock:pin', 'dock:want-focus', 'dock:quick-capture', 'dock:move',
@@ -100,7 +102,7 @@ const ON_CHANNELS = new Set([
   'updater:status',
   'app:quick-capture',
   'app:notification-click',
-  'snippet-picker:opened',
+  'snippet-picker:opened', 'snip:open',
   'sync:changed',
   'captures:changed',
   'dock:state', 'dock:bump', 'dock:video', 'videos:changed', 'videos:progress',
@@ -144,11 +146,18 @@ const PICKER_CHANNELS = new Set([
   'settings:get',
 ])
 
+/** Recorte de pantalla y su vista previa (src-v2/snip). */
+const SNIP_CHANNELS = new Set([
+  'app:open-in-main', 'app:renderer-error',
+  'snip:shot', 'snip:photo', 'snip:take', 'snip:preview', 'snip:ready', 'snip:close', 'snip:open',
+  'captures:copy-ocr', 'captures:start-drag',
+])
+
 const roleArg = process.argv.find((a) => a.startsWith('--setto-role='))?.slice('--setto-role='.length)
-const ROLE = roleArg === 'main' || roleArg === 'dock' || roleArg === 'picker' ? roleArg : 'none'
+const ROLE = roleArg === 'main' || roleArg === 'dock' || roleArg === 'picker' || roleArg === 'snip' ? roleArg : 'none'
 /** null = sin recorte (ventana principal). */
 const ROLE_CHANNELS: Set<string> | null =
-  ROLE === 'main' ? null : ROLE === 'dock' ? DOCK_CHANNELS : ROLE === 'picker' ? PICKER_CHANNELS : new Set(['app:renderer-error'])
+  ROLE === 'main' ? null : ROLE === 'dock' ? DOCK_CHANNELS : ROLE === 'picker' ? PICKER_CHANNELS : ROLE === 'snip' ? SNIP_CHANNELS : new Set(['app:renderer-error'])
 
 function check(kind: 'send' | 'on', list: Set<string>, channel: string): void {
   if (!list.has(channel)) throw new Error(`IPC ${kind} blocked: unknown channel "${channel}"`)

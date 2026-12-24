@@ -275,6 +275,22 @@ export async function rememberTarget(): Promise<void> {
   if (turn === targetTurn) target = fg?.hwnd ?? null
 }
 
+/** Devolver el foco a la ventana anotada por `rememberTarget`: al esconder la nuestra Windows a veces elige otra. */
+export async function restoreTarget(): Promise<void> {
+  if (!target || process.platform !== 'win32' || !(await startFg())) return
+  await fgWorker.call<boolean>('focus', { to: target }, 1500).catch(() => false)
+}
+
+export interface OpenWindow { app: string; title: string; x: number; y: number; w: number; h: number }
+/** Ventanas a la vista, de adelante hacia atrás, en píxeles de pantalla. Vacío si no hay ayudante. */
+export async function openWindows(): Promise<OpenWindow[]> {
+  if (process.platform !== 'win32' || !(await startFg())) return []
+  return fgWorker.call<OpenWindow[]>('windows', {}, 1500).catch((err) => {
+    logger.warn('fg-helper', `windows: ${err instanceof Error ? err.message : String(err)}`)
+    return []
+  })
+}
+
 /**
  * Archivos copiados (Recortes → Ctrl+C copia el .mp4): Electron ve "text/uri-list" pero no
  * puede leer la lista en Windows, así que la lee el ayudante. `files` viene solo si el

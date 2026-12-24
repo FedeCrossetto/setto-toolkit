@@ -279,6 +279,19 @@
   .entering .deal, .deal[role='dialog'] { animation: deal .5s cubic-bezier(.2, 1.2, .35, 1) backwards; animation-delay: calc(min(var(--i, 0), 7) * 38ms); }
   .leaving, .leaving .deal { opacity: 0; transform: translateY(10px); transition: opacity .11s ease-in, transform .11s ease-in; }
   .pick-mark { position: absolute; left: 0; right: 0; top: 0; border-radius: 11px; background: var(--well); transition: transform .17s var(--ease), height .17s var(--ease); }
+  /* Recorte de pantalla: lo elegido queda a pleno y el resto, atenuado por la sombra del hueco. */
+  .snip-dim { background: rgb(0 0 0 / .4); }
+  .snip-hole { position: absolute; pointer-events: none; box-shadow: 0 0 0 1.5px #fff, 0 0 0 2.5px rgb(0 0 0 / .45), 0 0 0 9999px rgb(0 0 0 / .4); }
+  .snip-glide { transition: left .2s var(--ease), top .2s var(--ease), width .2s var(--ease), height .2s var(--ease); }
+  .snip-flash::after { content: ''; position: absolute; inset: 0; background: #fff; animation: snip-flash .17s ease-out both; }
+  .snip-lens { position: relative; border-radius: 99px; overflow: hidden; border: 2px solid #fff; box-shadow: 0 8px 22px rgb(0 0 0 / .4); }
+  .snip-lens::after { content: ''; position: absolute; left: calc(50% - 4px); top: calc(50% - 4px); width: 8px; height: 8px; box-shadow: 0 0 0 1px #fff, 0 0 0 2px rgb(0 0 0 / .6); }
+  .snip-size { padding: 2px 9px; border-radius: 99px; background: rgb(20 20 20 / .86); color: #fff; font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .snip-bar { animation: snip-bar .4s cubic-bezier(.2, 1.2, .35, 1) backwards; }
+  .snip-card { animation: snip-card .42s cubic-bezier(.2, 1.15, .35, 1) backwards; }
+  .snip-out { opacity: 0; transform: translateX(24px); transition: opacity .16s ease-in, transform .16s ease-in; }
+  .snip-x { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 99px; background: rgb(20 20 20 / .78); color: #fff; transition: opacity .14s; }
+  .snip-x:focus-visible { opacity: 1; }
   .spin { animation: spin .8s linear infinite; }
   /* Barra de trabajo en curso, pegada al borde de arriba de la tarjeta. */
   .working { position: absolute; inset: 0 0 auto; height: 2px; overflow: hidden; }
@@ -287,6 +300,9 @@
 
 @keyframes rise { from { opacity: 0; transform: translateY(7px); filter: blur(4px); } }
 @keyframes deal { from { opacity: 0; transform: translateY(46px) scale(.88); filter: blur(6px); } 60% { opacity: 1; filter: blur(0); } }
+@keyframes snip-bar { from { opacity: 0; transform: translateY(-22px); } }
+@keyframes snip-card { from { opacity: 0; transform: translateX(40px) scale(.94); } }
+@keyframes snip-flash { from { opacity: .75; } to { opacity: 0; } }
 @keyframes fade { from { opacity: 0; } }
 @keyframes pop { from { opacity: 0; transform: scale(.97) translateY(-3px); } }
 @keyframes working { from { transform: translateX(-100%); } to { transform: translateX(250%); } }

@@ -4,7 +4,7 @@ using System; using System.Diagnostics; using System.Reflection; using System.Ru
 using System.Text.RegularExpressions; using System.Windows.Forms;
 [assembly: AssemblyTitle("Ayudante de Setto")]
 [assembly: AssemblyProduct("Setto")]
-[assembly: AssemblyDescription("Lee la ventana de adelante y los archivos copiados, y pega con Ctrl+V")]
+[assembly: AssemblyDescription("Lee las ventanas abiertas y los archivos copiados, y pega con Ctrl+V")]
 static class SettoFgHelper {
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
@@ -130,6 +130,51 @@ static class SettoFgHelper {
     }
     return "{\"app\":\"" + Esc(name) + "\",\"title\":\"" + Esc(sb.ToString()) + "\",\"full\":" + (full ? "true" : "false") + ",\"hwnd\":" + h.ToInt64() + "}";
   }
+  delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+  [DllImport("user32.dll")] static extern bool GetLayeredWindowAttributes(IntPtr h, out uint key, out byte alpha, out uint flags);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int what, out RECT r, int size);
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int what, out int v, int size);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr p, int flags, StringBuilder s, ref int n);
+  static string ProcessNameOf(IntPtr h) {
+    uint pid; GetWindowThreadProcessId(h, out pid);
+    IntPtr p = OpenProcess(0x1000, false, pid);
+    if (p == IntPtr.Zero) return "";
+    var b = new StringBuilder(1024); int n = 1024;
+    bool ok = QueryFullProcessImageName(p, 0, b, ref n);
+    CloseHandle(p);
+    return ok ? System.IO.Path.GetFileNameWithoutExtension(b.ToString()) : "";
+  }
+  // Ventanas a la vista, de adelante hacia atrás, para elegir una al recortar la pantalla. Sin las
+  // minimizadas, las de otro escritorio (DWMWA_CLOAKED = 14), el fondo ni las capas que dejan pasar
+  // el mouse o son invisibles. El borde (DWMWA_EXTENDED_FRAME_BOUNDS = 9) no incluye la sombra.
+  static string Windows() {
+    var sb = new StringBuilder("["); int count = 0;
+    EnumWindows(delegate(IntPtr h, IntPtr l) {
+      if (!IsWindowVisible(h) || IsIconic(h) || h == GetShellWindow()) return true;
+      int style = GetWindowLong(h, -20), cloaked; uint key, flags; byte alpha; RECT r;
+      if ((style & 0x20) != 0) return true;
+      if ((style & 0x80000) != 0 && GetLayeredWindowAttributes(h, out key, out alpha, out flags) && (flags & 2) != 0 && alpha == 0) return true;
+      if (DwmGetWindowAttribute(h, 14, out cloaked, 4) == 0 && cloaked != 0) return true;
+      if (DwmGetWindowAttribute(h, 9, out r, 16) != 0 && !GetWindowRect(h, out r)) return true;
+      if (r.Right - r.Left < 40 || r.Bottom - r.Top < 24) return true;
+      var t = new StringBuilder(512); GetClassName(h, t, 512);
+      if (t.ToString() == "WorkerW" || t.ToString() == "Progman") return true;
+      t.Length = 0; GetWindowText(h, t, 512);
+      if (count++ > 0) sb.Append(',');
+      sb.Append("{\"app\":\"" + Esc(ProcessNameOf(h)) + "\",\"title\":\"" + Esc(t.ToString()) + "\",\"x\":" + r.Left + ",\"y\":" + r.Top + ",\"w\":" + (r.Right - r.Left) + ",\"h\":" + (r.Bottom - r.Top) + "}");
+      return count < 80;
+    }, IntPtr.Zero);
+    return sb.Append("]").ToString();
+  }
+  static string Focus(string line) {
+    var m = Regex.Match(line, "\"to\"\\s*:\\s*(\\d+)");
+    return m.Success && Activate(new IntPtr(long.Parse(m.Groups[1].Value))) ? "true" : "false";
+  }
   static void Main() {
     Console.OutputEncoding = new UTF8Encoding(false);
     Console.InputEncoding = new UTF8Encoding(false);
@@ -143,6 +188,8 @@ static class SettoFgHelper {
         if (line.Contains("\"paste\"")) result = Paste(line);
         else if (line.Contains("\"fg\"")) result = Fg();
         else if (line.Contains("\"files\"")) result = Files(line);
+        else if (line.Contains("\"windows\"")) result = Windows();
+        else if (line.Contains("\"focus\"")) result = Focus(line);
         else throw new Exception("cmd?");
         Console.Out.WriteLine("{\"id\":" + id + ",\"ok\":true,\"result\":" + result + "}");
       } catch (Exception e) {

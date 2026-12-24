@@ -14,8 +14,8 @@ import { Annotate } from './Annotate'
 const PAGE = 60
 const SORTS: { id: CaptureSort; label: string }[] = [{ id: 'new', label: 'Más nuevas' }, { id: 'old', label: 'Más viejas' }, { id: 'ticket', label: 'Por ticket' }, { id: 'app', label: 'Por app' }, { id: 'size', label: 'Más pesadas' }]
 
-export function Images({ facets, openId, onOpen, ticket, onTicket }: {
-  facets: CaptureFacets | null; openId: string | null; onOpen: (id: string | null) => void; ticket: string | null; onTicket: (t: string | null) => void
+export function Images({ facets, openId, onOpen, drawId, onDrawn, ticket, onTicket }: {
+  facets: CaptureFacets | null; openId: string | null; onOpen: (id: string | null) => void; drawId: string | null; onDrawn: () => void; ticket: string | null; onTicket: (t: string | null) => void
 }): JSX.Element {
   const hidden = useHidden()
   const [q, setQ] = useState('')
@@ -76,12 +76,12 @@ export function Images({ facets, openId, onOpen, ticket, onTicket }: {
         )}
         {(items?.length ?? 0) < total && <div className="py-3 text-center"><Button variant="ghost" icon={ArrowDown} onClick={() => { limit.current += PAGE; load() }}>Mostrar más</Button></div>}
       </div>
-      <Viewer id={openId} ids={shown.map((c) => c.id)} onGo={onOpen} onCopy={copy} onRemove={remove} onSaved={load} />
+      <Viewer id={openId} drawId={drawId} onDrawn={onDrawn} ids={shown.map((c) => c.id)} onGo={onOpen} onCopy={copy} onRemove={remove} onSaved={load} />
     </>
   )
 }
 
-function Viewer({ id, ids, onGo, onCopy, onRemove, onSaved }: { id: string | null; ids: string[]; onGo: (id: string | null) => void; onCopy: (id: string) => void; onRemove: (c: CaptureEntry) => void; onSaved: () => void }): JSX.Element {
+function Viewer({ id, drawId, onDrawn, ids, onGo, onCopy, onRemove, onSaved }: { id: string | null; drawId: string | null; onDrawn: () => void; ids: string[]; onGo: (id: string | null) => void; onCopy: (id: string) => void; onRemove: (c: CaptureEntry) => void; onSaved: () => void }): JSX.Element {
   const [c, setC] = useState<CaptureEntry | null>(null)
   const [f, setF] = useState({ title: '', ticket: '', note: '' })
   const [drawing, setDrawing] = useState(false)
@@ -91,6 +91,7 @@ function Viewer({ id, ids, onGo, onCopy, onRemove, onSaved }: { id: string | nul
     call<CaptureEntry>('captures:get', id).then((e) => { if (alive) { setC(e); setF({ title: e.title, ticket: e.ticket, note: e.note }) } }, (e) => { if (alive) { toastError(e); onGo(null) } })
     return () => { alive = false }
   }, [id])
+  useEffect(() => { if (drawId && c?.id === drawId && id === drawId) { setDrawing(true); onDrawn() } }, [drawId, id, c, onDrawn])
   const i = id ? ids.indexOf(id) : -1
   const step = (d: 1 | -1): void => { const n = ids[i + d]; if (n) { save(); onGo(n) } }
   const patch = (p: Partial<CaptureEntry>): void => { if (c) call<CaptureEntry>('captures:update', c.id, p).then((e) => { setC((cur) => (cur?.id === e.id ? { ...e } : cur)); onSaved() }, toastError) }

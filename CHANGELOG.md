@@ -2,6 +2,12 @@
 
 Novedades de Setto por versión. Lo lee Ajustes → Acerca de → "Ver novedades".
 
+## 3.2.0 (sin publicar)
+
+### Nuevo
+- Recorte de pantalla con Ctrl+Alt+C, desde cualquier programa. Arrastrás una zona, hacés clic en una ventana o apretás Enter para todo. Al soltar ya está copiado y guardado en Capturas. Una lupa muestra el borde exacto, y con Espacio se corre la zona.
+- Después del recorte queda unos segundos una vista previa en la esquina, para dibujar encima, copiar el texto o arrastrar la imagen a otro programa.
+
 ## 3.1.0 (sin publicar)
 
 ### Nuevo

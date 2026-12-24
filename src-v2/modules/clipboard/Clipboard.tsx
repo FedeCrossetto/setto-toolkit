@@ -33,6 +33,8 @@ export function Clipboard(): JSX.Element {
   const [videos, setVideos] = useState<VideoItem[] | null>(null)
   const [canEdit, setCanEdit] = useState(false)
   const [openShot, setOpenShot] = useState<string | null>(null)
+  /** Vista previa del recorte → «Dibujar»: se abre esa captura directamente en el dibujo. */
+  const [drawShot, setDrawShot] = useState<string | null>(null)
   const [ticket, setTicket] = useState<string | null>(null)
   const [options, setOptions] = useState(false)
   const [saved, setSaved] = useState<SavedData | null>(null)
@@ -71,6 +73,7 @@ export function Clipboard(): JSX.Element {
     else {
       setTab('images')
       if (it.action === 'capture' && typeof it.payload === 'string') setOpenShot(it.payload)
+      if (it.action === 'draw' && typeof it.payload === 'string') { setOpenShot(it.payload); setDrawShot(it.payload) }
       if (it.action === 'ticket' && typeof it.payload === 'string') setTicket(it.payload)
     }
     clearIntent('clipboard')
@@ -129,7 +132,7 @@ export function Clipboard(): JSX.Element {
       <section className="rise card p-3 flex-1 min-h-72 flex flex-col gap-2.5" style={at(5)}>
         {tab === 'text' && <Texts items={visible} loaded={clips !== null} reload={loadClips} onSave={(text, language) => setDraft(newDraft(text, language))} />}
         {tab === 'saved' && <Saved data={saved} reload={reloadSaved} onEdit={setDraft} onCopy={copySaved} />}
-        {tab === 'images' && <Images facets={facets} openId={openShot} onOpen={setOpenShot} ticket={ticket} onTicket={setTicket} />}
+        {tab === 'images' && <Images facets={facets} openId={openShot} onOpen={setOpenShot} drawId={drawShot} onDrawn={() => setDrawShot(null)} ticket={ticket} onTicket={setTicket} />}
         {tab === 'videos' && <Videos items={videos} canEdit={canEdit} reload={loadVideos} />}
       </section>
       {draft && <Editor draft={draft} data={saved} onClose={() => setDraft(null)} onSaved={reloadSaved} />}

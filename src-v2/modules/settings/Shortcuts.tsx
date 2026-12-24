@@ -3,9 +3,10 @@ import { useActive } from '../../lib/hooks'
 import { call } from '../../lib/ipc'
 import { Section } from './Settings'
 
-type Global = Record<'widget' | 'note' | 'saved' | 'next' | 'ocr', string | null>
+type Global = Record<'widget' | 'note' | 'saved' | 'snip' | 'next' | 'ocr', string | null>
 const ANYWHERE: [keyof Global, string][] = [
   ['saved', 'Pegar un texto guardado o algo que copiaste'],
+  ['snip', 'Recortar la pantalla y copiar'],
   ['widget', 'Abrir el widget'],
   ['note', 'Nota rápida'],
   ['ocr', 'Copiar el texto de la imagen copiada'],

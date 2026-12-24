@@ -6,7 +6,7 @@ import { useEffect, useSyncExternalStore } from 'react'
  * una campanita de dos notas cuando algo salió bien.
  * Sólo acompañan lo que el usuario acaba de hacer o estaba esperando; lo automático no suena.
  */
-export type Sound = 'press' | 'release' | 'pop' | 'copy' | 'ok' | 'done' | 'remove' | 'undo' | 'error' | 'summon'
+export type Sound = 'press' | 'release' | 'pop' | 'copy' | 'ok' | 'done' | 'remove' | 'undo' | 'error' | 'summon' | 'shutter'
 
 /** Nota: frecuencia, cuándo entra, cuánto dura, volumen y, si se desliza, hasta qué frecuencia. */
 interface Note { hz: number; at?: number; len: number; vol: number; to?: number }
@@ -14,6 +14,8 @@ const bell = (hz: number, at: number, vol = 0.5): Note => ({ hz, at, len: 0.34, 
 const NOTES: Record<Exclude<Sound, 'press' | 'release'>, Note[]> = {
   // La ventanita de pegar: tres golpes suaves de madera, casi juntos, sobre un soplo.
   summon: [{ hz: 392, len: 0.26, vol: 0.42 }, { hz: 587.33, at: 0.05, len: 0.28, vol: 0.4 }, { hz: 783.99, at: 0.1, len: 0.36, vol: 0.36 }],
+  // Recorte de pantalla: el doble chasquido de una cámara y una nota de madera al cerrar.
+  shutter: [{ hz: 1046.5, at: 0.085, len: 0.22, vol: 0.26 }],
   pop: [{ hz: 420, to: 1000, len: 0.075, vol: 0.42 }],
   copy: [bell(880, 0), bell(1174.66, 0.1)],
   ok: [bell(587.33, 0), bell(880, 0.1)],
@@ -81,11 +83,12 @@ export function schedule(ctx: BaseAudioContext, s: Sound, t0: number, gain = 0.3
   master.connect(ctx.destination)
   if (s === 'press' || s === 'release') return click(ctx, master, t0, s === 'press' ? 0.5 : 0.24)
   if (s === 'summon') breath(ctx, master, t0)
+  if (s === 'shutter') { click(ctx, master, t0, 0.5); click(ctx, master, t0 + 0.075, 0.38) }
   let end = 0
   for (const { hz, at = 0, len, vol, to } of NOTES[s]) {
     const t = t0 + at
     // Lo que se desliza es un tono puro; las notas fijas llevan armónicos, como una campanita.
-    for (const [mult, mix, short] of s === 'summon' ? WOOD : to ? PARTIALS.slice(0, 1) : PARTIALS) {
+    for (const [mult, mix, short] of s === 'summon' || s === 'shutter' ? WOOD : to ? PARTIALS.slice(0, 1) : PARTIALS) {
       const osc = ctx.createOscillator()
       osc.frequency.setValueAtTime(hz * mult, t)
       if (to) osc.frequency.exponentialRampToValueAtTime(to, t + len * 0.8)
