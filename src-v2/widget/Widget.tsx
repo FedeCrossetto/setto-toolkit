@@ -99,8 +99,8 @@ function Tile({ top }: { top: number }): JSX.Element {
         onMouseMove={(e) => { if (e.buttons) clearTimeout(hover.current) }}
         onMouseLeave={() => clearTimeout(hover.current)}
         onClick={() => { if (!drag.moved.current) open() }}
-        className="flex items-center h-8 p-[3px] rounded-[10px] bg-card border border-line shadow-[0_3px_10px_-2px_rgb(0_0_0/0.18)]">
-        <Mark size={24} />
+        className="flex items-center h-10 p-[3px] rounded-[12px] bg-card border border-line shadow-[0_3px_10px_-2px_rgb(0_0_0/0.18)]">
+        <Mark size={32} />
         <AnimatePresence>
           {bump && (
             <motion.span role="status" initial={{ width: 0, opacity: 0 }} animate={{ width: 'auto', opacity: 1 }} exit={{ width: 0, opacity: 0 }} transition={{ duration: 0.28, ease: EASE }}

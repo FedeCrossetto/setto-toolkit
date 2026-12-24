@@ -41,7 +41,7 @@ const CLASSIC = {
 }
 const V2: typeof CLASSIC = {
   page: 'v2.html', hash: 'widget', positionKey: 'widget.position',
-  pill: { width: 56, height: 54 }, bump: 156, width: 372, height: 440, pad: { top: 8, bottom: 34, edge: 26, outer: 26 },
+  pill: { width: 64, height: 62 }, bump: 168, width: 372, height: 440, pad: { top: 8, bottom: 34, edge: 26, outer: 26 },
 }
 let ui = CLASSIC
 /** Lo que tarda el aviso de copiado, con su salida (BUMP_MS en src-v2/widget/Widget.tsx). */

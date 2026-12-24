@@ -2,6 +2,11 @@
 
 Novedades de Setto por versión. Lo lee Ajustes → Acerca de → "Ver novedades".
 
+## 3.3.1 (sin publicar)
+
+### Cambios
+- El oso se ve más grande y claro en la barra de tareas, en la barra lateral y en el widget.
+
 ## 3.3.0 (sin publicar)
 
 ### Nuevo

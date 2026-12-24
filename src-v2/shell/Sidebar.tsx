@@ -27,7 +27,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
   return (
     <aside style={{ width: `calc(var(--spacing) * ${collapsed ? 15 : 54})` }} className="shrink-0 flex flex-col bg-side border-r border-line overflow-hidden transition-[width] duration-300 ease-(--ease)">
       <div className={cx('drag h-12 flex items-center shrink-0', collapsed ? 'justify-center' : 'pl-4 pr-2.5 gap-2.5')}>
-        {!collapsed && <><Mark size={28} /><span className="flex-1 text-[14px] font-semibold tracking-[-0.01em]">Setto</span></>}
+        {!collapsed && <><Mark size={32} /><span className="flex-1 text-[14px] font-semibold tracking-[-0.01em]">Setto</span></>}
         <button type="button" onClick={onToggle} title={collapsed ? 'Mostrar la barra (Ctrl+B)' : 'Achicar la barra (Ctrl+B)'} aria-label={collapsed ? 'Mostrar la barra' : 'Achicar la barra'} className="no-drag btn btn-ghost btn-icon"><SidebarSimple size={16} /></button>
       </div>
 
