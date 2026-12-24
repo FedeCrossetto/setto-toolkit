@@ -6,10 +6,11 @@ import type { DatabaseService } from './services/db.service'
 import { registerHandler } from './ipc-handler'
 import { logger } from './logger'
 import {
-  collectFiles, dirSizeBytes, openBackup, sealBackupAsync, toPortable,
+  collectFiles, DATA_FILE_RE, dirSizeBytes, openBackup, readDataFile, sealBackupAsync, toPortable,
   type BackupPayload, type Codec,
 } from './backup'
 import { restoreBackupInto } from './backup-restore'
+import { closeTerminals } from '../plugins/terminal/handlers'
 
 /**
  * Ajustes → Respaldo: exportar / restaurar todos los datos en un `.settobackup`
@@ -71,8 +72,11 @@ async function buildPayload(dir: string, includeCaptures: boolean): Promise<Back
   let n = 0
   for (const rel of collectFiles(dir, { includeCaptures })) {
     if (++n % 20 === 0) await yieldLoop()
-    try { entries.push(toPortable(rel, await fs.promises.readFile(path.join(dir, rel)), codec)) } catch (err) {
-      // Un archivo cifrado con otra cuenta/PC no se puede leer: se saltea y se sigue.
+    try {
+      const file = path.join(dir, rel)
+      entries.push(toPortable(rel, DATA_FILE_RE.test(rel) ? readDataFile(file) : await fs.promises.readFile(file), codec))
+    } catch (err) {
+      // Un archivo dañado o cifrado con otra cuenta/PC no se puede leer: se saltea y se sigue.
       logger.warn('backup', `no se pudo incluir ${rel}: ${cleanErr(err)}`)
     }
   }
@@ -147,7 +151,9 @@ export function registerBackup(ipcMain: IpcMain, db: DatabaseService): void {
     logger.info('backup', `restaurados ${written} archivos (${removed} quitados); copia previa en ${safety}`)
     // Reiniciar sin will-quit: nada en memoria vuelve a escribir encima de lo restaurado.
     // (Las pruebas automáticas ponen SETTO_NO_RELAUNCH para no dejar una instancia suelta.)
-    setTimeout(() => { if (!process.env['SETTO_NO_RELAUNCH']) app.relaunch(); app.exit(0) }, 600)
+    setTimeout(() => {
+      void closeTerminals().then(() => { if (!process.env['SETTO_NO_RELAUNCH']) app.relaunch(); app.exit(0) })
+    }, 600)
     return { ok: true, files: written, removed, safety }
   })
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
-import { collectFiles, fromPortable, openBackup, safeRelPath, sealBackup, sealBackupAsync, toPortable, type BackupPayload, type Codec } from './backup'
+import { collectFiles, fromPortable, openBackup, readDataFile, safeRelPath, sealBackup, sealBackupAsync, toPortable, type BackupPayload, type Codec } from './backup'
 
 // "Cifrado de máquina" de juguete: reversible y distinto en cada PC.
 const machine = (id: string): Codec => ({
@@ -49,6 +49,18 @@ describe('toPortable / fromPortable', () => {
     const e = toPortable('captures/a.png', png, pcA)
     expect(e.kind).toBe('raw')
     expect(fromPortable(e, pcB).equals(png)).toBe(true)
+  })
+})
+
+describe('readDataFile', () => {
+  it('no deja pasar un archivo cortado, y sí uno sano o cifrado', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'setto-read-'))
+    const put = (name: string, text: string): string => { const f = path.join(dir, name); fs.writeFileSync(f, text); return f }
+    expect(() => readDataFile(put('settings.json', '{\n  "__schema_version__": "1",\n'))).toThrow(/dañado/)
+    expect(readDataFile(put('ok.json', '{"a":1}')).toString()).toBe('{"a":1}')
+    expect(readDataFile(put('cifrado.json', 'ENCV1:abc')).toString()).toBe('ENCV1:abc')
+    expect(readDataFile(put('claves.vault', 'texto')).toString()).toBe('texto')
+    fs.rmSync(dir, { recursive: true, force: true })
   })
 })
 

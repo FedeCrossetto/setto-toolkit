@@ -41,8 +41,29 @@ interface LiveSession {
 
 const liveSessions = new Map<string, LiveSession>()
 
+/** Consolas cuyo proceso todavía no avisó que terminó, incluidas las que ya se mandaron a cerrar. */
+const running = new Set<string>()
+const whenIdle: (() => void)[] = []
+function ended(id: string): void {
+  running.delete(id)
+  if (!running.size) whenIdle.splice(0).forEach((done) => done())
+}
+
+/**
+ * Cierra las consolas y espera a que avisen que terminaron. Hay que hacerlo antes de salir: si el aviso
+ * llega con la app a medio desarmar, node-pty no puede entregarlo y tumba el proceso (0xc0000409).
+ */
+export function closeTerminals(maxMs = 3000): Promise<void> {
+  killAllTerminals()
+  if (!running.size) return Promise.resolve()
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => { logger.warn('terminal', `${running.size} consola(s) no terminaron a tiempo`); resolve() }, maxMs)
+    whenIdle.push(() => { clearTimeout(timer); resolve() })
+  })
+}
+
 /** Cierra todas las consolas vivas (al salir: que no queden shells huérfanas). */
-export function killAllTerminals(): void {
+function killAllTerminals(): void {
   for (const [id, live] of liveSessions) {
     if (live.flushTimer) clearTimeout(live.flushTimer)
     try { live.pty.kill() } catch { /* ya terminó */ }
@@ -83,7 +104,15 @@ export const handlers: PluginHandlers = {
       console.error('[terminal] node-pty not available — run: npm run rebuild', err)
     }
 
-    app.on('will-quit', killAllTerminals)
+    // `app.exit` no repite will-quit: los demás cierres ya corrieron en esta misma vuelta.
+    let leaving = false
+    app.on('will-quit', (e) => {
+      if (!running.size) return
+      e.preventDefault()
+      if (leaving) return
+      leaving = true
+      void closeTerminals().then(() => app.exit(0))
+    })
 
     // ── terminal:create ──────────────────────────────────────────────────────
     registerHandler(ipcMain, 'terminal:create', (event, opts: { shell?: string; cwd?: string; cols?: number; rows?: number; track?: boolean }) => {
@@ -132,6 +161,7 @@ export const handlers: PluginHandlers = {
       killWithWindow(wc)
       const live: LiveSession = { pty: ptyProcess, wc, flushTimer: null, buffer: '' }
       liveSessions.set(sessionId, live)
+      running.add(sessionId)
 
       // Batched data push (16ms flush)
       ptyProcess.onData((data) => {
@@ -146,6 +176,7 @@ export const handlers: PluginHandlers = {
       })
 
       ptyProcess.onExit(({ exitCode }) => {
+        ended(sessionId)
         // Flush remaining buffer
         if (live.flushTimer) { clearTimeout(live.flushTimer); live.flushTimer = null }
         if (live.buffer && !wc.isDestroyed()) {

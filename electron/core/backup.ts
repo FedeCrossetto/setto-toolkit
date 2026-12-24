@@ -52,7 +52,7 @@ const VALUE_PREFIX = 'enc:'
 const EXCLUDED_FILES = new Set([
   'google-auth.json', 'file-associations.json', 'ai-cache.json', 'gastos-cache.json', 'credentials-cache.json', 'backup-auto.json',
 ])
-const DATA_FILE_RE = /\.(json|vault)$/i
+export const DATA_FILE_RE = /\.(json|vault)$/i
 const SKIP_RE = /\.(tmp|bak)$|corrupt-|^setto-fg-|^restore-backup-/i
 /** Carpetas de datos (todo su contenido). `captures` sólo si se pide. */
 const DATA_DIRS = ['notes', 'editor-history']
@@ -82,6 +82,20 @@ export function dirSizeBytes(dir: string, files: string[]): number {
   let n = 0
   for (const f of files) { try { n += fs.statSync(path.join(dir, f)).size } catch { /* se borró */ } }
   return n
+}
+
+/**
+ * Lee un .json/.vault para respaldarlo. De una sola vez (sync) a propósito: leyendo de a partes, un guardado
+ * de Setto en el medio dejaba el archivo cortado en el respaldo, y después no se podía restaurar.
+ * Lanza si no es JSON válido, para no guardar algo que la restauración va a rechazar.
+ */
+export function readDataFile(file: string): Buffer {
+  const buf = fs.readFileSync(file)
+  const text = buf.toString('utf-8')
+  if (/\.json$/i.test(file) && !text.trimStart().startsWith(DB_MAGIC)) {
+    try { JSON.parse(text) } catch { throw new Error('el archivo está dañado') }
+  }
+  return buf
 }
 
 const isTextName = (p: string): boolean => /\.(json|vault|md|txt|markdown)$/i.test(p)

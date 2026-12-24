@@ -2,6 +2,12 @@
 
 Novedades de Setto por versión. Lo lee Ajustes → Acerca de → "Ver novedades".
 
+## 3.0.4 (sin publicar)
+
+### Correcciones
+- Salir con consolas abiertas en la Terminal podía terminar en un cierre brusco: ahora Setto espera a que terminen.
+- Un respaldo hecho justo mientras Setto guardaba un dato podía salir con ese archivo cortado y después no se podía restaurar.
+
 ## 3.0.3 (sin publicar)
 
 ### Correcciones
