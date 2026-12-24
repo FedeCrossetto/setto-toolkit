@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowsLeftRight, BookmarkSimple, ClipboardText, Database, File, Image, Lock, MagnifyingGlass, Moon, Notebook, Plus, Sun, TerminalWindow, User, Wallet, type Icon } from '@phosphor-icons/react'
+import { ArrowsLeftRight, BookmarkSimple, ClipboardText, Database, File, Image, Lock, MagnifyingGlass, Moon, Notebook, Plus, Sun, TerminalWindow, User, Wallet, type Icon, GitBranch } from '@phosphor-icons/react'
 import { filterCredentials, loadCredentials, rankCredentials } from '../../src/plugins/credentials/data'
 import type { Credential } from '../../src/plugins/credentials/types'
 import type { ClipSearchItem, ClipSearchResult } from '../../src/plugins/captures/clip-search'
@@ -120,6 +120,7 @@ function Panel({ onClose }: { onClose: () => void }): JSX.Element {
       })
     }
     out.push(...actions.filter((a) => hit(a.label)))
+    if (t.length > 2) out.push({ id: 'a-repos', group: 'Acciones', label: `Buscar «${q.trim()}» en los repos`, icon: GitBranch, run: () => go('repos', 'search', q.trim()) })
     return out
   }, [q, creds, saved, files, notes, noteHits, queries, services, clips])
 

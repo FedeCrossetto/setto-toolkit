@@ -99,8 +99,8 @@ function Tile({ top }: { top: number }): JSX.Element {
         onMouseMove={(e) => { if (e.buttons) clearTimeout(hover.current) }}
         onMouseLeave={() => clearTimeout(hover.current)}
         onClick={() => { if (!drag.moved.current) open() }}
-        className="flex items-center h-8 p-[5px] rounded-[10px] bg-card border border-line shadow-[0_3px_10px_-2px_rgb(0_0_0/0.18)]">
-        <Mark size={20} />
+        className="flex items-center h-8 p-[3px] rounded-[10px] bg-card border border-line shadow-[0_3px_10px_-2px_rgb(0_0_0/0.18)]">
+        <Mark size={24} />
         <AnimatePresence>
           {bump && (
             <motion.span role="status" initial={{ width: 0, opacity: 0 }} animate={{ width: 'auto', opacity: 1 }} exit={{ width: 0, opacity: 0 }} transition={{ duration: 0.28, ease: EASE }}
@@ -225,7 +225,7 @@ function Panel({ st }: { st: DockState }): JSX.Element {
       style={{ top: st.pad.top, bottom: st.pad.bottom, left: st.pad.edge, right: st.pad.outer, transformOrigin: 'top' }}
       className="fixed flex flex-col p-1.5 rounded-[18px] bg-canvas border border-line-strong shadow-[0_14px_30px_-10px_rgb(0_0_0/0.28)]">
       <header className="flex items-center gap-2 h-9 pl-1.5 pr-0.5 shrink-0">
-        <span {...drag.bind} onDoubleClick={() => window.api.send('dock:move', 'reset')} title="Arrastrar para mover · doble clic para volver a su lugar" className="cursor-grab active:cursor-grabbing"><Mark size={20} /></span>
+        <span {...drag.bind} onDoubleClick={() => window.api.send('dock:move', 'reset')} title="Arrastrar para mover · doble clic para volver a su lugar" className="cursor-grab active:cursor-grabbing"><Mark size={24} /></span>
         <MagnifyingGlass size={14} className="ml-1 text-ink-3 shrink-0" />
         <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} onPointerDown={() => window.api.send('dock:want-focus')} placeholder={info.find} aria-label={info.find} className="flex-1 min-w-0 h-full bg-transparent outline-none text-[13px] placeholder:text-ink-3" />
         <IconButton icon={PushPin} on={st.pinned} label={st.pinned ? 'Soltar: se cierra solo' : 'Dejar abierto'} aria-pressed={st.pinned} onClick={() => window.api.send('dock:pin', !st.pinned)} />

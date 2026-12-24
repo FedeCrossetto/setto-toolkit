@@ -11,6 +11,7 @@ const INVOKE_CHANNELS = new Set([
   'repo-search:github-repos',
   'repo-search:gitlab-oauth-start', 'repo-search:gitlab-oauth-poll',
   'repo-search:oauth-configured',
+  'repos:list', 'repos:set-folders', 'repos:search', 'repos:cancel',
   'editor:list-dir', 'editor:list-files', 'editor:search', 'editor:git-head',
   'editor:read-dir', 'editor:open-folder-dialog', 'editor:open-dialog',
   'editor:read-file', 'editor:read-image', 'editor:write-file', 'editor:save-dialog',
@@ -102,7 +103,7 @@ const ON_CHANNELS = new Set([
   'updater:status',
   'app:quick-capture',
   'app:notification-click',
-  'snippet-picker:opened', 'snip:open',
+  'snippet-picker:opened', 'snip:open', 'snip:enter', 'repos:found',
   'sync:changed',
   'captures:changed',
   'dock:state', 'dock:bump', 'dock:video', 'videos:changed', 'videos:progress',
@@ -149,7 +150,7 @@ const PICKER_CHANNELS = new Set([
 /** Recorte de pantalla y su vista previa (src-v2/snip). */
 const SNIP_CHANNELS = new Set([
   'app:open-in-main', 'app:renderer-error',
-  'snip:shot', 'snip:photo', 'snip:take', 'snip:preview', 'snip:ready', 'snip:close', 'snip:open',
+  'snip:shot', 'snip:photo', 'snip:take', 'snip:preview', 'snip:ready', 'snip:close', 'snip:open', 'snip:enter',
   'captures:copy-ocr', 'captures:start-drag',
 ])
 

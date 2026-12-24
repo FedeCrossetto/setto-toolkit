@@ -2,6 +2,16 @@
 
 Novedades de Setto por versión. Lo lee Ajustes → Acerca de → "Ver novedades".
 
+## 3.3.0 (sin publicar)
+
+### Nuevo
+- Repositorios: buscar un texto en el código de todos los repos bajados a la vez. Los resultados aparecen a medida que se encuentran, agrupados por repo y archivo, y un clic abre el archivo en el Editor, en esa línea. También desde Ctrl+K.
+
+### Cambios
+- Logo nuevo: el oso, en el ícono de la app, la barra lateral y el widget.
+- El recorte de pantalla aparece al instante, y la app ya no se traba mientras se saca la foto.
+- Esc cancela el recorte, y Enter toma toda la pantalla, aunque el teclado esté en otro programa.
+
 ## 3.2.0 (sin publicar)
 
 ### Nuevo

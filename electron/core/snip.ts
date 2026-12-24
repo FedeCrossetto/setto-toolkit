@@ -12,9 +12,10 @@ import { toPixels, topmostAt, windowsUnder, type Box } from './snip-geometry'
  * (`v2.html#snip`, src-v2/snip). Arrastrar elige una zona, un clic elige la ventana de abajo. El
  * recorte se copia y se guarda en Capturas; la misma ventana queda un momento como vista previa.
  *
- * Electron tarda cerca de un segundo en sacar la foto. Para que se sienta al instante, la ventana
- * aparece antes: Windows la deja afuera de la foto (`setContentProtection`) y ya se puede elegir;
- * cuando la foto llega, la pantalla queda quieta. Si se suelta antes, el recorte la espera.
+ * Pedir la foto en frío traba el proceso principal cerca de un segundo, mientras prepara la placa de
+ * video. Por eso la ventana aparece antes (Windows la deja afuera de la foto: `setContentProtection`)
+ * y la página abre un momento una captura de video, que la prepara sin trabar; recién ahí se saca la
+ * foto (~0,15 s) y la pantalla queda quieta. Si se suelta antes, el recorte la espera.
  */
 
 const SHORTCUTS = ['CommandOrControl+Alt+C', 'CommandOrControl+Shift+Alt+C', 'CommandOrControl+Alt+X']
@@ -34,6 +35,20 @@ let phase: 'idle' | 'opening' | 'pick' | 'taking' | 'preview' = 'idle'
 let activeShortcut: string | null = null
 let idleTimer: ReturnType<typeof setTimeout> | null = null
 let readyTimer: ReturnType<typeof setTimeout> | null = null
+/** Saca la foto: lo pide la página con la placa lista (`snip:photo`), o se saca igual si no avisa. */
+let startPhoto: (() => void) | null = null
+const WARM_MS = 1500
+let keysHeld = false
+
+/** Esc y Enter mientras se elige, aunque Windows no nos haya dado el teclado (si no, le llegan al programa de abajo). */
+function holdKeys(on: boolean): void {
+  if (on === keysHeld) return
+  keysHeld = on
+  const keys: Array<[string, () => void]> = [['Escape', close], ['Return', () => alive()?.webContents.send('snip:enter')]]
+  for (const [key, run] of keys) {
+    try { if (on) globalShortcut.register(key, run); else globalShortcut.unregister(key) } catch { /* queda el teclado de la ventana */ }
+  }
+}
 
 /** Atajo que quedó activo (null = lo usa otra app). */
 export const snipShortcut = (): string | null => activeShortcut
@@ -57,7 +72,7 @@ function createWindow(icon: NativeImage | string): BrowserWindow {
     if (idleTimer) clearTimeout(idleTimer)
     idleTimer = setTimeout(() => { idleTimer = null; if (!w.isDestroyed() && !w.isVisible()) w.destroy() }, IDLE_DESTROY_MS)
   })
-  w.on('closed', () => { if (win === w) { win = null; shot = null; phase = 'idle' } })
+  w.on('closed', () => { if (win === w) { holdKeys(false); win = null; shot = null; phase = 'idle' } })
   w.webContents.on('will-navigate', (e) => e.preventDefault())
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   const dev = process.env['ELECTRON_RENDERER_URL']
@@ -84,6 +99,8 @@ function close(): void {
   if (readyTimer) { clearTimeout(readyTimer); readyTimer = null }
   phase = 'idle'
   shot = null
+  startPhoto = null
+  holdKeys(false)
   alive()?.hide()
 }
 
@@ -112,7 +129,9 @@ async function open(icon: NativeImage | string): Promise<void> {
   const t0 = Date.now()
   try {
     const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
-    const photo = takePhoto(display)
+    const photo = HIDDEN_FROM_PHOTO
+      ? new Promise<void>((r) => { startPhoto = r }).then(() => takePhoto(display))
+      : takePhoto(display)
     photo.catch(() => undefined)   // el error se atiende abajo o en snip:take
     const [windows] = await Promise.all([windowsOn(display), rememberTarget()])
     if (!HIDDEN_FROM_PHOTO) await photo
@@ -121,6 +140,7 @@ async function open(icon: NativeImage | string): Promise<void> {
     const fresh = !alive()
     win ??= createWindow(icon)
     phase = 'pick'
+    holdKeys(true)
     // Sin foco hasta tener la foto: tomarlo cierra los menús abiertos, que quizá son lo que se quiere recortar.
     cover(win, display.bounds, !HIDDEN_FROM_PHOTO)
     if (!fresh) win.webContents.send('snip:open')   // recién creada, la página la pide sola
@@ -154,6 +174,7 @@ export function registerSnip(ipcMain: IpcMain, icon: NativeImage | string): void
   /** La foto en crudo (BGRA): sin comprimir se ve idéntica y es más rápido que armar un PNG. */
   ipcMain.handle('snip:photo', async () => {
     const mine = shot
+    startPhoto?.()
     const image = await mine?.photo
     // Ya se eligió o se canceló: no hace falta mandar 11 MB.
     return image && shot === mine && phase === 'pick' ? { data: image.toBitmap(), ...image.getSize() } : null
@@ -187,6 +208,7 @@ export function registerSnip(ipcMain: IpcMain, icon: NativeImage | string): void
     await restoreTarget()
     if (w.isDestroyed() || phase !== 'taking') return false
     phase = 'preview'
+    holdKeys(false)
     cover(w, { x: a.x + a.width - PREVIEW.width, y: a.y + a.height - PREVIEW.height, ...PREVIEW }, false)
     return true
   })
@@ -194,11 +216,14 @@ export function registerSnip(ipcMain: IpcMain, icon: NativeImage | string): void
   ipcMain.on('snip:ready', () => {
     if (readyTimer) { clearTimeout(readyTimer); readyTimer = null }
     if (phase === 'pick' || phase === 'preview') alive()?.setOpacity(1)
+    const start = startPhoto
+    if (phase === 'pick' && start) setTimeout(start, WARM_MS)
   })
   ipcMain.on('snip:close', close)
 }
 
 export function teardownSnip(): void {
+  holdKeys(false)
   if (activeShortcut) globalShortcut.unregister(activeShortcut)
   activeShortcut = null
   if (readyTimer) clearTimeout(readyTimer)

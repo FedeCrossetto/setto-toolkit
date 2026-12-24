@@ -51,6 +51,12 @@ export function Snip(): JSX.Element {
 
 const LENS = 120, CELLS = 15
 
+/** Una captura de video mínima deja lista la placa sin trabar la app (ver electron/core/snip.ts). No se usa su imagen. */
+async function warmUp(): Promise<MediaStream | null> {
+  const mandatory = { chromeMediaSource: 'desktop', chromeMediaSourceId: 'screen:0:0', maxWidth: 160, maxHeight: 90, maxFrameRate: 1 }
+  return navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory } as MediaTrackConstraints }).catch(() => null)
+}
+
 /** Si la foto falla justo después de elegir, avisan los dos pedidos que la esperaban: un solo sonido. */
 let failedAt = 0
 function fail(): void {
@@ -75,8 +81,14 @@ function Pick({ shot, onTake }: { shot: Shot; onTake: (b: Box) => Promise<void> 
   useEffect(() => {
     let alive = true
     ready()
-    call<Photo | null>('snip:photo').then((p) => { if (alive && p) setFrozen(p) }, fail)
-    return () => { alive = false }
+    let stream: MediaStream | null = null
+    const stop = (): void => stream?.getTracks().forEach((t) => t.stop())
+    void (async () => {
+      stream = await warmUp()
+      if (alive) await call<Photo | null>('snip:photo').then((p) => { if (alive && p) setFrozen(p) }, fail)
+      stop()
+    })()
+    return () => { alive = false; stop() }
   }, [shot])
   useLayoutEffect(() => {
     if (!frozen) return
@@ -112,7 +124,8 @@ function Pick({ shot, onTake }: { shot: Shot; onTake: (b: Box) => Promise<void> 
     }
     const up = (e: KeyboardEvent): void => { if (e.key === ' ') space.current = false }
     window.addEventListener('keydown', down); window.addEventListener('keyup', up)
-    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up) }
+    const off = window.api.on('snip:enter', () => finish(zone ?? all))
+    return () => { off(); window.removeEventListener('keydown', down); window.removeEventListener('keyup', up) }
   })
 
   const move = (e: React.PointerEvent): void => {

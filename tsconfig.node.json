@@ -4,6 +4,7 @@
     "electron.vite.config.*",
     "electron/**/*",
     "src/plugins/**/types.ts",
+    "src/plugins/repo-search/local-types.ts",
     "src/plugins/credentials/csv.ts",
     "src/plugins/credentials/strength.ts",
     "src/plugins/credentials/offline-queue.ts",

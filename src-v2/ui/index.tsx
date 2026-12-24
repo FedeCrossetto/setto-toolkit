@@ -2,6 +2,7 @@ import { forwardRef, useId, type ButtonHTMLAttributes, type CSSProperties, type 
 import { motion } from 'framer-motion'
 import { MagnifyingGlass, PushPin, X, type Icon } from '@phosphor-icons/react'
 import { useCountUp } from '../lib/hooks'
+import markUrl from './mark.png'
 
 export const cx = (...c: (string | false | null | undefined)[]): string => c.filter(Boolean).join(' ')
 /** Posición en la entrada escalonada (`.rise`). */
@@ -155,7 +156,7 @@ export function Empty({ icon: I, title, text, children }: { icon: Icon; title: s
   )
 }
 
-/** Marca de la v2: una S sobre un cuadrado con el color del botón principal. */
+/** Marca de la v2: el oso del ícono de la app. */
 export function Mark({ size }: { size: number }): JSX.Element {
-  return <span aria-hidden style={{ width: size, height: size, fontSize: size * 0.56 }} className="grid place-items-center shrink-0 rounded-[7px] font-semibold leading-none bg-linear-to-b from-(--btn-from) to-(--btn-to) text-(--btn-ink)">S</span>
+  return <img src={markUrl} alt="" draggable={false} width={size} height={size} className="shrink-0 pointer-events-none" />
 }

@@ -85,7 +85,7 @@ function Dialog({ onClose, title, subtitle, children, footer, width = 440, onSub
         transition={{ duration: 0.28, ease: EASE }} style={full ? { width: 'min(1500px, 100%)', height: 'calc(100vh - 48px)' } : { width }}
         className="max-w-full max-h-[calc(100vh-48px)] flex flex-col p-1.5 pt-0 rounded-[17px] bg-canvas border border-line shadow-modal outline-none">
         <div className="flex items-center justify-between gap-2.5 h-10 px-1.5 shrink-0">
-          <Mark size={22} />
+          <Mark size={24} />
           {full && <><h2 className="font-semibold shrink-0">{title}</h2><span className="flex-1 min-w-0 truncate text-ink-3">{subtitle}</span></>}
           <button type="button" aria-label="Cerrar" onClick={onClose} className="grid place-items-center w-6 h-6 rounded-md bg-card border border-line text-ink-3 hover:text-ink transition-colors"><X size={11} /></button>
         </div>
