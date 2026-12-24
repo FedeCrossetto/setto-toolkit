@@ -92,7 +92,7 @@ function look(): { theme: ITheme; fontSize: number; fontFamily: string } {
     theme: {
       ...TERMINAL_THEMES[isNight() ? 'dark' : 'light']!.theme,
       background: bg, foreground: ink, cursor: ink, cursorAccent: bg,
-      selectionBackground: `${isNight() ? '#82aefb' : '#2f6fe0'}44`,
+      selectionBackground: `${isNight() ? '#bfaef0' : '#5a4494'}44`,
       scrollbarSliderBackground: `${ink}22`, scrollbarSliderHoverBackground: `${ink}44`, scrollbarSliderActiveBackground: `${ink}55`,
     },
   }

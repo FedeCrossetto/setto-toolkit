@@ -17,8 +17,8 @@ export const TOOLS: { id: Tool; label: string; key: string; icon: Icon; fill?: b
   { id: 'cover', label: 'Tapar datos', key: 'D', icon: Square, fill: true },
   { id: 'crop', label: 'Recortar', key: 'C', icon: Crop },
 ]
-const RED = '#e0362c', YELLOW = '#ffcf24', BLACK = '#1d1d1d'
-const COLORS = [{ id: RED, label: 'Rojo' }, { id: YELLOW, label: 'Amarillo' }, { id: '#1f9d5b', label: 'Verde' }, { id: '#2f6fe0', label: 'Azul' }, { id: BLACK, label: 'Negro' }, { id: '#ffffff', label: 'Blanco' }]
+const RED = '#e0362c', YELLOW = '#ecd903', BLACK = '#1d1d1d'
+const COLORS = [{ id: RED, label: 'Rojo' }, { id: YELLOW, label: 'Amarillo' }, { id: '#1f9d5b', label: 'Verde' }, { id: '#7a5fc7', label: 'Azul' }, { id: BLACK, label: 'Negro' }, { id: '#ffffff', label: 'Blanco' }]
 const SIZES = ['Fino', 'Mediano', 'Grueso']
 
 /** `cut`: tramo del video que queda. */
@@ -178,7 +178,7 @@ export function Stage({ d, w, h, now, span, onStart, children }: {
     paint(ctx, edit?.id ? seen.filter((s) => s.id !== edit.id) : seen, u)
     const px = 1 / scale
     const dots = (pts: Pt[]): void => {
-      ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#2f6fe0'; ctx.lineWidth = 1.5 * px
+      ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#7a5fc7'; ctx.lineWidth = 1.5 * px
       for (const [x, y] of pts) { ctx.beginPath(); ctx.arc(x, y, 4.5 * px, 0, Math.PI * 2); ctx.fill(); ctx.stroke() }
     }
     if (doc.crop) {
@@ -191,7 +191,7 @@ export function Stage({ d, w, h, now, span, onStart, children }: {
     if (sel && !edit && drag.current?.draft === undefined) {
       if (sel.kind !== 'arrow') {
         const b = bounds(sel, u, measure), m = 4 * px
-        ctx.strokeStyle = '#2f6fe0'; ctx.lineWidth = px; ctx.setLineDash([4 * px, 3 * px])
+        ctx.strokeStyle = '#7a5fc7'; ctx.lineWidth = px; ctx.setLineDash([4 * px, 3 * px])
         ctx.strokeRect(b.x - m, b.y - m, b.w + 2 * m, b.h + 2 * m); ctx.setLineDash([])
       }
       dots(handles(sel))

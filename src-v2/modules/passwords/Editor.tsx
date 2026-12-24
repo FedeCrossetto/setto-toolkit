@@ -74,8 +74,8 @@ export function Editor({ open, item, items, onClose, onSaved }: {
             <span className="flex gap-1.5">
               <input className="field font-mono" type={visible ? 'text' : 'password'} value={pwd} onChange={(e) => setPwd(e.target.value)} autoComplete="new-password"
                 placeholder={item?.hasPassword ? 'Dejala vacía para no cambiarla' : ''} />
-              <IconButton icon={visible ? EyeSlash : Eye} label={visible ? 'Ocultar' : 'Mostrar'} className="w-[34px]! h-[34px]!" onClick={() => void reveal()} />
-              <IconButton icon={ArrowsClockwise} label="Generar una contraseña segura" className="w-[34px]! h-[34px]!" onClick={() => { setPwd(generatePassword()); setVisible(true) }} />
+              <IconButton icon={visible ? EyeSlash : Eye} label={visible ? 'Ocultar' : 'Mostrar'} className="w-8.5! h-8.5!" onClick={() => void reveal()} />
+              <IconButton icon={ArrowsClockwise} label="Generar una contraseña segura" className="w-8.5! h-8.5!" onClick={() => { setPwd(generatePassword()); setVisible(true) }} />
             </span>
           </Field>
           {s && (

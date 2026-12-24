@@ -194,7 +194,7 @@ export function Editor(): JSX.Element {
         footer={<><Button onClick={() => answer('cancel')}>Cancelar</Button><Button variant="danger" onClick={() => answer('discard')}>No guardar</Button><Button variant="primary" autoFocus onClick={() => answer('save')}>Guardar</Button></>} />
       <Modal open={help} onClose={() => setHelp(false)} title="Atajos del editor" width={680}>
         <dl className="grid grid-cols-2 gap-x-8">
-          {SHORTCUTS.map(([keys, what]) => <div key={keys} className="flex items-center gap-3 min-h-[33px] border-b border-line"><dt className="flex-1 text-ink-2">{what}</dt><dd className="flex gap-1">{keys.split('  ').map((x) => <span key={x} className="kbd">{x}</span>)}</dd></div>)}
+          {SHORTCUTS.map(([keys, what]) => <div key={keys} className="flex items-center gap-3 min-h-8.25 border-b border-line"><dt className="flex-1 text-ink-2">{what}</dt><dd className="flex gap-1">{keys.split('  ').map((x) => <span key={x} className="kbd">{x}</span>)}</dd></div>)}
         </dl>
       </Modal>
     </div>
@@ -230,7 +230,7 @@ function TabBar(): JSX.Element {
           <div key={id} role="tab" aria-selected={on} tabIndex={-1} title={d?.path ?? name} draggable
             onDragStart={(e) => { dragged.current = id; e.dataTransfer.effectAllowed = 'move' }} onDragEnter={() => { if (dragged.current) moveTab(dragged.current, id) }} onDragOver={(e) => { if (dragged.current) e.preventDefault() }} onDragEnd={() => { dragged.current = null }}
             onPointerDown={(e) => { if (e.button === 0 && !(e.target as HTMLElement).closest('button')) activate(id) }} onAuxClick={(e) => { if (e.button === 1) void closeTab(id) }} onContextMenu={(e) => onMenu(e, id)}
-            className={cx('hover-row relative flex items-center gap-1.5 h-[30px] pl-2.5 pr-7 rounded-lg border max-w-56 shrink-0 text-[12.5px] transition-colors', on ? 'bg-well border-line text-ink' : 'border-transparent text-ink-3 hover:text-ink hover:bg-hover')}>
+            className={cx('hover-row relative flex items-center gap-1.5 h-7.5 pl-2.5 pr-7 rounded-lg border max-w-56 shrink-0 text-[12.5px] transition-colors', on ? 'bg-well border-line text-ink' : 'border-transparent text-ink-3 hover:text-ink hover:bg-hover')}>
             {!d && <ArrowsLeftRight size={12} className="shrink-0" />}
             <span className={cx('truncate', d?.gone && 'line-through')}>{name}</span>
             {twin && <span className="truncate text-[11.5px] text-ink-3">{twin}</span>}
@@ -262,7 +262,7 @@ function CompareMenu({ d, onPick, onHistory }: { d: Doc; onPick: () => void; onH
       { label: 'Con lo guardado en el disco', icon: HardDrive, disabled: !d.path || !d.dirty, onClick: () => { disk().catch(toastError) } },
       { label: 'Con el último commit de git', icon: GitBranch, disabled: !d.path, onClick: () => { git().catch(toastError) } },
       { label: 'Con una versión anterior', icon: ClockCounterClockwise, disabled: !d.path, onClick: onHistory },
-    ]} trigger={(p) => <Button {...p} icon={ArrowsLeftRight} className="h-[30px]!">Comparar</Button>} />
+    ]} trigger={(p) => <Button {...p} icon={ArrowsLeftRight} className="h-7.5!">Comparar</Button>} />
   )
 }
 
@@ -275,7 +275,7 @@ function PickDialog({ open, onClose }: { open: boolean; onClose: () => void }): 
       <p className="mb-1.5 font-medium">{label}</p>
       <div className="flex gap-1.5">
         <Select field className="flex-1" value={value} placeholder="Elegir uno de los abiertos" label={label} onChange={set} options={[...ed.docs.values()].filter((d) => d.readOnly !== 'version').map((d) => ({ id: d.id, label: d.name, hint: d.path ? dirName(d.path) : 'Sin guardar en el disco' }))} />
-        <Button className="h-[34px]!" onClick={() => { openDialog(true).then(([d]) => { if (d) set(d.id) }, toastError) }}>Examinar…</Button>
+        <Button className="h-8.5!" onClick={() => { openDialog(true).then(([d]) => { if (d) set(d.id) }, toastError) }}>Examinar…</Button>
       </div>
     </div>
   )

@@ -86,7 +86,7 @@ const SEND_CHANNELS = new Set([
   'editor:authorize-root',
   'terminal:input', 'terminal:resize',
   'updater:install',
-  'snippet-picker:close',
+  'snippet-picker:close', 'snippet-picker:ready',
   'captures:start-drag',
   'app:open-in-main',
   'dock:expand', 'dock:collapse', 'dock:pin', 'dock:want-focus', 'dock:quick-capture', 'dock:move',
@@ -135,11 +135,11 @@ const DOCK_CHANNELS = new Set([
 /** Selector global de textos guardados (src-v2/picker y, en la clásica, SnippetPicker.tsx). */
 const PICKER_CHANNELS = new Set([
   'app:open-in-main', 'app:renderer-error', 'app:version',
-  'snippet-picker:shortcut', 'snippet-picker:paste', 'snippet-picker:paste-current', 'snippet-picker:close',
+  'snippet-picker:shortcut', 'snippet-picker:paste', 'snippet-picker:paste-current', 'snippet-picker:close', 'snippet-picker:ready',
   'snippet-picker:opened',
   'clipboard:history', 'clipboard:copy', 'clipboard:pin', 'clipboard:open-path', 'clipboard:ocr-image',
   'clipboard:queue-set', 'clipboard:queue-advance', 'clipboard:shortcuts',
-  'captures:query', 'captures:copy',
+  'captures:query', 'captures:copy', 'captures:changed',
   'snippets:load', 'snippets:mark-used',
   'settings:get',
 ])

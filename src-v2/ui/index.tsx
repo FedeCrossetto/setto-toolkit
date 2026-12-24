@@ -7,7 +7,7 @@ export const cx = (...c: (string | false | null | undefined)[]): string => c.fil
 /** Posición en la entrada escalonada (`.rise`). */
 export const at = (i: number): CSSProperties => ({ '--i': i } as CSSProperties)
 
-type Variant = 'primary' | 'outline' | 'ghost' | 'danger'
+type Variant = 'primary' | 'accent' | 'run' | 'outline' | 'ghost' | 'danger'
 
 export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; icon?: Icon }>(
   function Button({ variant = 'outline', icon: I, className, children, ...rest }, ref) {
@@ -34,7 +34,7 @@ export function PageHeader({ title, subtitle, children }: { title: string; subti
   return (
     <header className="rise flex items-center gap-2 flex-wrap shrink-0">
       <div className="min-w-36 flex-1">
-        <h1 className="truncate text-[17px] leading-6 font-semibold tracking-[-0.012em]">{title}</h1>
+        <h1 className="truncate text-[length:var(--title,17px)] leading-6 font-semibold tracking-[-0.012em]">{title}</h1>
         <p className="text-ink-3 truncate">{subtitle}</p>
       </div>
       {children}

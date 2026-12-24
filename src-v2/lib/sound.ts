@@ -6,12 +6,14 @@ import { useEffect, useSyncExternalStore } from 'react'
  * una campanita de dos notas cuando algo salió bien.
  * Sólo acompañan lo que el usuario acaba de hacer o estaba esperando; lo automático no suena.
  */
-export type Sound = 'press' | 'release' | 'pop' | 'copy' | 'ok' | 'done' | 'remove' | 'undo' | 'error'
+export type Sound = 'press' | 'release' | 'pop' | 'copy' | 'ok' | 'done' | 'remove' | 'undo' | 'error' | 'summon'
 
 /** Nota: frecuencia, cuándo entra, cuánto dura, volumen y, si se desliza, hasta qué frecuencia. */
 interface Note { hz: number; at?: number; len: number; vol: number; to?: number }
 const bell = (hz: number, at: number, vol = 0.5): Note => ({ hz, at, len: 0.34, vol })
 const NOTES: Record<Exclude<Sound, 'press' | 'release'>, Note[]> = {
+  // La ventanita de pegar: tres golpes suaves de madera, casi juntos, sobre un soplo.
+  summon: [{ hz: 392, len: 0.26, vol: 0.42 }, { hz: 587.33, at: 0.05, len: 0.28, vol: 0.4 }, { hz: 783.99, at: 0.1, len: 0.36, vol: 0.36 }],
   pop: [{ hz: 420, to: 1000, len: 0.075, vol: 0.42 }],
   copy: [bell(880, 0), bell(1174.66, 0.1)],
   ok: [bell(587.33, 0), bell(880, 0.1)],
@@ -22,6 +24,8 @@ const NOTES: Record<Exclude<Sound, 'press' | 'release'>, Note[]> = {
 }
 /** Armónicos de la campanita: [múltiplo, proporción, cuánto más rápido se apaga]. */
 const PARTIALS = [[1, 1, 1], [2, 0.4, 0.6], [3, 0.1, 0.35]] as const
+/** Madera (marimba): el armónico queda lejos y se apaga enseguida, sin brillo de campana. */
+const WOOD = [[1, 1, 1], [3.93, 0.16, 0.22]] as const
 /** Volumen general. «Medio» se oye por encima de un video de fondo; el original era «Bajo». */
 export const VOLUMES = [{ id: 'low', label: 'Bajo', gain: 0.13 }, { id: 'mid', label: 'Medio', gain: 0.34 }, { id: 'high', label: 'Alto', gain: 0.7 }] as const
 export type Volume = (typeof VOLUMES)[number]['id']
@@ -58,17 +62,30 @@ function click(ctx: BaseAudioContext, out: AudioNode, t: number, vol: number): n
   return 0.06
 }
 
+/** Soplo: aire que se abre de grave a agudo y se va. */
+function breath(ctx: BaseAudioContext, out: AudioNode, t: number): void {
+  const len = 0.24, b = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * len), ctx.sampleRate), d = b.getChannelData(0)
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
+  const src = ctx.createBufferSource(), band = ctx.createBiquadFilter()
+  src.buffer = b
+  band.type = 'bandpass'; band.Q.value = 0.9
+  band.frequency.setValueAtTime(420, t); band.frequency.exponentialRampToValueAtTime(2600, t + 0.18)
+  src.connect(band).connect(fade(ctx, t, len, 0.2, 0.08)).connect(out)
+  src.start(t)
+}
+
 /** Programa el sonido en `ctx` y devuelve cuánto dura. */
 export function schedule(ctx: BaseAudioContext, s: Sound, t0: number, gain = 0.34): number {
   const master = ctx.createGain()
   master.gain.value = gain
   master.connect(ctx.destination)
   if (s === 'press' || s === 'release') return click(ctx, master, t0, s === 'press' ? 0.5 : 0.24)
+  if (s === 'summon') breath(ctx, master, t0)
   let end = 0
   for (const { hz, at = 0, len, vol, to } of NOTES[s]) {
     const t = t0 + at
     // Lo que se desliza es un tono puro; las notas fijas llevan armónicos, como una campanita.
-    for (const [mult, mix, short] of to ? PARTIALS.slice(0, 1) : PARTIALS) {
+    for (const [mult, mix, short] of s === 'summon' ? WOOD : to ? PARTIALS.slice(0, 1) : PARTIALS) {
       const osc = ctx.createOscillator()
       osc.frequency.setValueAtTime(hz * mult, t)
       if (to) osc.frequency.exponentialRampToValueAtTime(to, t + len * 0.8)

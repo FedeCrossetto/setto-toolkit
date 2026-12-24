@@ -216,7 +216,7 @@ function Pair({ c, a, b }: { c: Compare; a: Doc; b: Doc }): JSX.Element {
       </div>
       <div className="flex-1 min-h-0 flex">
         <CodeView doc={a} extra={extra} focus={false} onView={(v) => setViews((s) => ({ ...s, a: v }))} className="flex-1 min-w-0" />
-        <div className="relative w-[46px] shrink-0 overflow-hidden border-x border-line bg-side" onWheel={(e) => { if (views.a) views.a.scrollDOM.scrollTop += e.deltaY }}>
+        <div className="relative w-11.5 shrink-0 overflow-hidden border-x border-line bg-side" onWheel={(e) => { if (views.a) views.a.scrollDOM.scrollTop += e.deltaY }}>
           {seen.map((r) => (
             <div key={r.i} style={{ transform: `translateY(${r.row * LH + PAD - box.top}px)`, height: Math.max(r.size * LH, LH) }}
               className={cx('absolute inset-x-0 top-0 flex items-start justify-center transition-opacity', r.i === at ? 'opacity-100' : 'opacity-55 hover:opacity-100')}>
@@ -244,7 +244,7 @@ function Arrow({ icon: I, label, off, onClick }: { icon: typeof ArrowLeft; label
 
 function FileSelect({ d, label, onPick, onBrowse }: { d: Doc; label: string; onPick: (id: string) => void; onBrowse: () => void }): JSX.Element {
   const list = [...ed.docs.values()].filter((x) => x.readOnly !== 'version' || x === d)
-  return <Select value={d.id} label={label} className="max-w-60 h-[30px]!" onChange={onPick}
+  return <Select value={d.id} label={label} className="max-w-60 h-7.5!" onChange={onPick}
     options={list.map((x) => ({ id: x.id, label: x.name + (x.dirty ? ' •' : ''), hint: x.path ? dirName(x.path) : x.readOnly === 'version' ? 'Sólo para leer' : 'Sin guardar en el disco' }))}
     footer={(close) => <button type="button" data-item className="w-full flex items-center gap-2 h-8 px-2 rounded-[7px] text-left text-[12.5px] hover:bg-hover" onClick={() => { close(); onBrowse() }}><FolderOpen size={14} className="text-ink-3" />Elegir otro archivo…</button>} />
 }

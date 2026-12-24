@@ -78,7 +78,7 @@ function Panel({ onClose, onLine }: { onClose: () => void; onLine: (n: number) =
         <div ref={list} role="listbox" aria-label="Archivos" className="max-h-[46vh] overflow-y-auto rounded-xl bg-card border border-line p-1.5">
           {items.map((it, i) => (
             <button key={it.key} type="button" role="option" aria-selected={i === cur} tabIndex={-1} onPointerMove={() => setSel(i)} onClick={() => run(it)}
-              className={cx('w-full flex items-center gap-2.5 h-[34px] px-2.5 rounded-lg text-left', i === cur && 'bg-well')}>
+              className={cx('w-full flex items-center gap-2.5 h-8.5 px-2.5 rounded-lg text-left', i === cur && 'bg-well')}>
               <File size={14} className="text-ink-3 shrink-0" /><span className="truncate shrink-0 max-w-[60%]">{it.name}</span>
               <span className="flex-1 truncate text-[12px] text-ink-3" dir="rtl"><bdi>{it.path ? dirName(it.path) : 'Sin guardar'}</bdi></span>
               {it.id && <span className="text-[11.5px] text-ink-3 shrink-0">Abierto</span>}

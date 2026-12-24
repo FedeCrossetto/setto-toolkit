@@ -48,6 +48,8 @@ let entries: CaptureEntry[] = []
 const hashes = new Set<string>()
 const haystacks = new Map<string, string>()
 let lastHash = ''
+/** Lo que ya estaba copiado al abrir: si es nuevo se guarda, pero no se sabe de qué ventana salió. */
+let beforeStart = ''
 // Huella barata del último bitmap visto: si no cambió, no se hashea la imagen entera.
 let lastQuick = ''
 let pollsSinceFull = 0
@@ -61,6 +63,12 @@ const capturesDir = (): string => {
     fs.mkdirSync(path.join(dir, THUMBS), { recursive: true })
   }
   return dir
+}
+/** Última imagen vista, en disco: al abrir se distingue lo copiado con Setto cerrada de lo ya visto (o borrado). */
+const seenPath = (): string => path.join(capturesDir(), 'last-seen.txt')
+function setLastHash(h: string): void {
+  lastHash = h
+  try { fs.writeFileSync(seenPath(), h, 'utf-8') } catch { /* a lo sumo se vuelve a mirar al abrir */ }
 }
 const filePath = (file: string): string => {
   if (!isValidCaptureFile(file)) throw new Error('Archivo de captura inválido')
@@ -227,10 +235,10 @@ async function poll(): Promise<void> {
     pollsSinceFull = 0
     const h = createHash('sha1').update(bitmap).digest('hex')
     if (h === lastHash) return
-    lastHash = h
+    setLastHash(h)
     if (hashes.has(h)) return   // la misma imagen ya está guardada
     // De dónde salió: la ventana que queda en primer plano al cerrar el recorte.
-    const raw = await foregroundWindow().catch(() => null)
+    const raw = h === beforeStart ? null : await foregroundWindow().catch(() => null)
     const source = normalizeSource(raw)
     if (isExcludedApp(source?.app, readSettings().excludeApps) || isExcludedApp(raw?.app, readSettings().excludeApps)) return
     const e = addImage(img, h, { title: buildTitle(source, new Date()), app: source?.app, window: source?.window })
@@ -245,14 +253,19 @@ async function poll(): Promise<void> {
 
 function startWatching(): void {
   if (timer) return
-  // Lo que ya estaba en el portapapeles al abrir la app no cuenta como captura nueva.
+  // Lo que ya estaba copiado al abrir entra sólo si se copió con Setto cerrada: no es lo último que
+  // vio ni está guardado. La primera vez (sin historial), o con apps excluidas (no se sabe de cuál
+  // salió), no cuenta como captura nueva.
   try {
     const img = clipboard.readImage()
     if (!img.isEmpty()) {
       const bitmap = img.toBitmap()
       const { width, height } = img.getSize()
-      lastHash = createHash('sha1').update(bitmap).digest('hex')
-      lastQuick = quickImageFingerprint(bitmap, width, height)
+      const h = createHash('sha1').update(bitmap).digest('hex')
+      let seen: string | null = null
+      try { seen = fs.readFileSync(seenPath(), 'utf-8').trim() } catch { /* primera vez */ }
+      if (h !== seen && (seen !== null || entries.length > 0) && !readSettings().excludeApps.length) beforeStart = h
+      else { setLastHash(h); lastQuick = quickImageFingerprint(bitmap, width, height) }
     }
   } catch { /* nada */ }
   warmWinHelper()
@@ -500,7 +513,7 @@ export const handlers: PluginHandlers = {
 
     registerHandler(ipcMain, 'captures:copy', (_e, id: string) => {
       const img = nativeImage.createFromPath(filePath(find(id).file))
-      lastHash = createHash('sha1').update(img.toBitmap()).digest('hex')   // que no vuelva a entrar como nueva
+      setLastHash(createHash('sha1').update(img.toBitmap()).digest('hex'))   // que no vuelva a entrar como nueva
       clipboard.writeImage(img)
       return { ok: true }
     })
@@ -548,7 +561,7 @@ export const handlers: PluginHandlers = {
       const img = nativeImage.createFromDataURL(dataUrl)
       if (img.isEmpty()) throw new Error('Imagen vacía')
       const h = createHash('sha1').update(img.toBitmap()).digest('hex')
-      if (copy) { lastHash = h; clipboard.writeImage(img) }
+      if (copy) { setLastHash(h); clipboard.writeImage(img) }
       return addImage(img, h, {
         title: `${src.title.replace(/ \(anotada\)$/, '')} (anotada)`, ticket: src.ticket, tags: [...src.tags], annotatedFrom: src.id, app: src.app, window: src.window,
       })

@@ -11,7 +11,7 @@ export function Header({ onSearch }: { onSearch: () => void }): JSX.Element {
     <header className="drag h-12 shrink-0 flex items-center pl-5 bg-side border-b border-line" onDoubleClick={(e) => { if (e.target === e.currentTarget) window.api.send('window:maximize') }}>
       <span key={module} className="fade flex items-center gap-2 text-ink-2 font-medium"><m.icon size={16} />{m.label}</span>
       <div className="flex-1" />
-      <button type="button" onClick={onSearch} className="no-drag btn btn-outline h-[30px]! mr-3 text-ink-3!">
+      <button type="button" onClick={onSearch} className="no-drag btn btn-outline h-7.5! mr-3 text-ink-3!">
         <MagnifyingGlass size={14} /> Buscar <span className="kbd ml-3">Ctrl K</span>
       </button>
       {window.api.platform !== 'darwin' && (

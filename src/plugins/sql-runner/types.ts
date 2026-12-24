@@ -24,6 +24,8 @@ export interface QueryResult {
   cancelled?: boolean
   /** Dónde falló: al conectar (servidor, usuario, contraseña) o ya ejecutando */
   phase?: 'connect' | 'run'
+  /** En qué se fue el tiempo: conectar, esperar al servidor (ms) y cuánto llegó (bytes) */
+  time?: { connect: number; server: number; bytes: number }
 }
 
 export interface QueryTab {

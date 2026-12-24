@@ -132,7 +132,7 @@ export function Terminal(): JSX.Element {
           )}
         </div>
         {t && (
-          <div className="flex items-center gap-3 h-[30px] px-3 border-t border-line text-[11.5px] text-ink-3 shrink-0">
+          <div className="flex items-center gap-3 h-7.5 px-3 border-t border-line text-[11.5px] text-ink-3 shrink-0">
             <button type="button" title="Copiar la ruta" onClick={() => { navigator.clipboard.writeText(t.cwd).then(() => toast('Ruta copiada'), toastError) }} className="min-w-0 truncate hover:text-ink">{t.cwd}</button>
             <span className="flex-1" />
             {t.busy && <span className="shrink-0">Corriendo</span>}
@@ -142,7 +142,7 @@ export function Terminal(): JSX.Element {
       </div>
       <Modal open={help} onClose={() => setHelp(false)} title="Atajos de la terminal" width={680}>
         <dl className="grid grid-cols-2 gap-x-8">
-          {SHORTCUTS.map(([keys, what]) => <div key={keys} className="flex items-center gap-3 min-h-[33px] border-b border-line"><dt className="flex-1 text-ink-2">{what}</dt><dd><span className="kbd whitespace-nowrap">{keys}</span></dd></div>)}
+          {SHORTCUTS.map(([keys, what]) => <div key={keys} className="flex items-center gap-3 min-h-8.25 border-b border-line"><dt className="flex-1 text-ink-2">{what}</dt><dd><span className="kbd whitespace-nowrap">{keys}</span></dd></div>)}
         </dl>
       </Modal>
     </div>
@@ -211,14 +211,14 @@ function TabBar({ naming, setNaming }: { naming: string | null; setNaming: (id: 
       {tm.list.map((t) => {
         const on = t.id === tm.active, name = label(t)
         if (naming === t.id) return (
-          <input key={t.id} aria-label="Nombre de la consola" autoFocus defaultValue={t.name || name} placeholder="Nombre" className="field h-[30px]! w-36! shrink-0" onFocus={(e) => e.target.select()} onBlur={(e) => named(t, e.target.value === name && !t.name ? null : e.target.value)}
+          <input key={t.id} aria-label="Nombre de la consola" autoFocus defaultValue={t.name || name} placeholder="Nombre" className="field h-7.5! w-36! shrink-0" onFocus={(e) => e.target.select()} onBlur={(e) => named(t, e.target.value === name && !t.name ? null : e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); else if (e.key === 'Escape') { e.currentTarget.value = t.name || name; e.currentTarget.blur() } }} />
         )
         return (
           <div key={t.id} role="tab" aria-selected={on} tabIndex={-1} title={`${t.cwd || shellLabel(t.shell)}${t.busy ? '\nHay algo corriendo' : ''}`} draggable
             onDragStart={(e) => { dragged.current = t.id; e.dataTransfer.effectAllowed = 'move' }} onDragEnter={() => { if (dragged.current) moveTab(dragged.current, t.id) }} onDragOver={(e) => { if (dragged.current) e.preventDefault() }} onDragEnd={() => { dragged.current = null }}
             onPointerDown={(e) => { if (e.button === 0 && !(e.target as HTMLElement).closest('button')) activate(t.id) }} onClick={focusTerm} onDoubleClick={() => setNaming(t.id)} onAuxClick={(e) => { if (e.button === 1) void close(t) }} onContextMenu={(e) => onMenu(e, t)}
-            className={cx('hover-row relative flex items-center gap-1.5 h-[30px] pl-2.5 pr-7 rounded-lg border max-w-56 shrink-0 text-[12.5px] transition-colors', on ? 'bg-well border-line text-ink' : 'border-transparent text-ink-3 hover:text-ink hover:bg-hover')}>
+            className={cx('hover-row relative flex items-center gap-1.5 h-7.5 pl-2.5 pr-7 rounded-lg border max-w-56 shrink-0 text-[12.5px] transition-colors', on ? 'bg-well border-line text-ink' : 'border-transparent text-ink-3 hover:text-ink hover:bg-hover')}>
             <span className={cx('truncate', t.state === 'ended' && 'line-through')}>{name}</span>
             {(t.busy || t.news) && <span aria-label={t.news ? 'Terminó' : 'Hay algo corriendo'} className={cx('line-info absolute right-3 w-1.5 h-1.5 rounded-full', t.news ? 'bg-green' : 'bg-ink-3 animate-pulse')} />}
             <button type="button" tabIndex={-1} aria-label={`Cerrar ${name}`} onClick={(e) => { e.stopPropagation(); void close(t) }} className={cx('absolute right-1.5 grid place-items-center w-[18px] h-[18px] rounded text-ink-3 hover:text-ink hover:bg-line', (!on || t.busy || t.news) && 'row-actions')}><X size={10} /></button>

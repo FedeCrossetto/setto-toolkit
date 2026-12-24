@@ -4,7 +4,7 @@ import { useActive } from '../../lib/hooks'
 import { call } from '../../lib/ipc'
 import { CODE, CODE_FONTS, isDark, pickTheme, SCALE, setLook, THEMES, UI_FONTS, useDark, useLook, type ThemeId } from '../../lib/look'
 import { setSounds, setVolume, useSounds, useVolume, VOLUMES, type Volume } from '../../lib/sound'
-import { Button, cx, IconButton, PageHeader, Switch } from '../../ui'
+import { Button, cx, IconButton, PageHeader, Switch, Tabs } from '../../ui'
 import { Select } from '../../ui/popover'
 import { toast, toastError } from '../../ui/toast'
 import { Backup } from './Backup'
@@ -36,6 +36,9 @@ export function Settings(): JSX.Element {
       <Section title="Letra y tamaño" i={2}>
         <Row title="Tamaño de la app" text="Agranda o achica todo. También con Ctrl + y Ctrl −; Ctrl 0 vuelve al normal.">
           <Stepper label="el tamaño de la app" value={look.scale} range={SCALE} unit=" %" onChange={(scale) => setLook({ scale })} />
+        </Row>
+        <Row title="Menús y paneles" text="Compacto achica el menú, los botones y las filas; la letra casi no cambia.">
+          <Tabs label="Menús y paneles" value={look.density} items={[{ id: 'compact', label: 'Compacto' }, { id: 'roomy', label: 'Amplio' }]} onChange={(density) => setLook({ density })} />
         </Row>
         <Row title="Tipo de letra">
           <Select className="w-48 justify-between" label="Tipo de letra" value={look.uiFont} options={UI_FONTS} onChange={(uiFont) => setLook({ uiFont })} />

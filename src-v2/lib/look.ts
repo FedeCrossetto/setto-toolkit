@@ -35,6 +35,9 @@ export const CODE_FONTS = [
 export const SCALE = { min: 80, max: 150, step: 10, base: 100 }
 export const CODE = { min: 10, max: 24, step: 1, base: 13 }
 
+/** Compacto achica la unidad de espacio de toda la app (`data-density` en styles.css). */
+export type Density = 'compact' | 'roomy'
+
 interface Look {
   /** 'system': claro u oscuro según Windows, con el tema elegido para cada uno */
   mode: 'light' | 'dark' | 'system'
@@ -42,11 +45,14 @@ interface Look {
   scale: number; code: number
   uiFont: string; codeFont: string
   motion: boolean
+  /** Alto de menús, botones y filas (la letra no cambia) */
+  density: Density
 }
-const BASE: Look = { mode: 'light', light: 'claro', dark: 'oscuro', scale: SCALE.base, code: CODE.base, uiFont: 'inter', codeFont: 'jetbrains', motion: true }
+const BASE: Look = { mode: 'light', light: 'claro', dark: 'oscuro', scale: SCALE.base, code: CODE.base, uiFont: 'inter', codeFont: 'jetbrains', motion: true, density: 'compact' }
 const KEY = 'setto2:look'
 const media = window.matchMedia('(prefers-color-scheme: dark)')
-/** El widget tiene medidas fijas: usa el tema pero no el tamaño. */
+/** El widget y la ventanita de textos guardados tienen medidas fijas: usan el tema pero no la densidad. */
+const fixed = /^#(widget|picker)$/.test(window.location.hash)
 const widget = window.location.hash === '#widget'
 
 const clamp = (v: unknown, r: typeof SCALE): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(r.max, Math.max(r.min, Math.round(v / r.step) * r.step)) : r.base)
@@ -62,6 +68,7 @@ function read(): Look {
     uiFont: UI_FONTS.find((f) => f.id === s.uiFont)?.id ?? BASE.uiFont,
     codeFont: CODE_FONTS.find((f) => f.id === s.codeFont)?.id ?? BASE.codeFont,
     motion: s.motion !== false,
+    density: s.density === 'roomy' ? 'roomy' : 'compact',
   }
 }
 
@@ -79,6 +86,7 @@ export function applyLook(): void {
   const el = document.documentElement, dark = isDark()
   el.classList.toggle('dark', dark)
   el.classList.toggle('calm', !look.motion)
+  el.dataset['density'] = fixed ? 'roomy' : look.density
   el.dataset['theme'] = dark ? look.dark : look.light
   el.style.setProperty('--ui-font', UI_FONTS.find((f) => f.id === look.uiFont)!.css)
   el.style.setProperty('--code-font', CODE_FONTS.find((f) => f.id === look.codeFont)!.css)
@@ -95,11 +103,12 @@ export function setLook(patch: Partial<Look>): void {
   const next = { ...look, ...patch }
   next.scale = clamp(next.scale, SCALE); next.code = clamp(next.code, CODE)
   const code = next.code !== look.code || next.codeFont !== look.codeFont
+  const resized = next.density !== look.density
   look = next
   localStorage.setItem(KEY, JSON.stringify(look))
   applyLook()
   // Los editores abiertos vuelven a medir sus líneas.
-  if (code) window.dispatchEvent(new Event('resize'))
+  if (code || resized) window.dispatchEvent(new Event('resize'))
 }
 
 /** Elegir un tema. Siguiendo a Windows, cambia sólo el del día o el de la noche. */

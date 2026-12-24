@@ -94,7 +94,7 @@ function Player({ video, canEdit, onMode, onClose, onRemove, onReveal, onRenamed
       <div className="mx-4 rounded-[10px] overflow-hidden bg-black"><video ref={el} key={v.path} src={videoUrl(v.path)} controls className="w-full max-h-[54vh]" /></div>
       <div className="px-4 py-4 flex items-end gap-2">
         <div className="flex-1"><Field label="Nombre"><input className="field" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') rename() }} /></Field></div>
-        {changed && <Button className="fade h-[34px]!" onClick={rename}>Guardar nombre</Button>}
+        {changed && <Button className="fade h-8.5!" onClick={rename}>Guardar nombre</Button>}
       </div>
     </Modal>
   )

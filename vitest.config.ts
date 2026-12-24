@@ -3,7 +3,7 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   test: {
     environment: 'node',
-    include: ['electron/**/*.test.ts', 'src/**/*.test.ts'],
+    include: ['electron/**/*.test.ts', 'src/**/*.test.ts', 'src-v2/**/*.test.ts'],
     coverage: {
       provider: 'v8',
       include: ['electron/core/**/*.ts', 'electron/plugins/**/*.ts', 'src/plugins/**/*.ts'],

@@ -1,5 +1,4 @@
 import { app, clipboard } from 'electron'
-import type { ChildProcess } from 'child_process'
 import { randomUUID } from 'crypto'
 import type { CoreServices, PluginHandlers } from '../../core/types'
 import { registerHandler } from '../../core/ipc-handler'
@@ -34,7 +33,7 @@ const HISTORY_MAX = 300
 const FAVS_FILE = 'sql-favorites.json'
 const MAX_ROWS_CAP = 20_000
 /** Consultas en curso, por id de ejecución (para cancelar). */
-const running = new Map<string, ChildProcess>()
+const running = new Map<string, () => void>()
 
 interface Stored extends Omit<SqlProfile, 'hasPassword'> { password?: string }
 
@@ -70,9 +69,11 @@ export const handlers: PluginHandlers = {
       write(read().map((x) => (x.id === id ? { ...x, ...patch } : x)))
     }
 
-    // Los workers de consultas se cierran con la app.
+    // El proceso de consultas se cierra con la app.
     app.on('will-quit', shutdownWorkers)
-    // Abrir Consultas o Conexiones deja un worker listo: la primera consulta no espera el arranque.
+    // Se prepara solo un rato después de abrir (tarda unos segundos), si hay conexiones guardadas:
+    // así la primera consulta no lo espera.
+    void app.whenReady().then(() => setTimeout(() => { try { if (read().length) warmUp() } catch { /* se prepara al entrar */ } }, 2500))
     registerHandler(ipcMain, 'sql:list', (): SqlProfile[] => { warmUp(); return read().map(view) })
 
     registerHandler(ipcMain, 'sql:save', (_e, draft: SqlProfileDraft): SqlProfile => {
@@ -148,7 +149,7 @@ export const handlers: PluginHandlers = {
         readOnly,
         maxRows: Math.min(MAX_ROWS_CAP, Math.max(1, Math.round(Number(req.maxRows) || 1000))),
         timeoutSec: Math.min(3600, Math.max(5, Math.round(Number(req.timeoutSec) || 120))),
-      }, (p) => running.set(req.runId, p))
+      }, (cancel) => running.set(req.runId, cancel))
       running.delete(req.runId)
       // El número de línea del error es relativo al lote: pasarlo a la línea del editor.
       // Al fallar la conexión, SqlClient informa la línea 65536: no es del editor.
@@ -188,8 +189,7 @@ export const handlers: PluginHandlers = {
     })
 
     registerHandler(ipcMain, 'sql:cancel', (_e, runId: string) => {
-      const p = running.get(runId)
-      if (p && !p.killed) p.kill()
+      running.get(runId)?.()
       running.delete(runId)
       return { ok: true }
     })

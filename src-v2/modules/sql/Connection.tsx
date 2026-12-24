@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import { CheckCircle, WarningCircle } from '@phosphor-icons/react'
 import { validateDraft, type SqlAuth, type SqlProfile, type SqlProfileDraft, type SqlTestResult } from '../../../src/plugins/connections/sql'
+import { connColor, setConnColor } from '../../../src/plugins/sql-runner/object-prefs'
 import { call, errText } from '../../lib/ipc'
 import { Button, cx, Field, Switch } from '../../ui'
 import { confirm, Modal } from '../../ui/modal'
 import { toast } from '../../ui/toast'
+import { ConnColorPicker } from './ConnColor'
 
 const EMPTY: SqlProfileDraft = { name: '', server: '', database: '', auth: 'sql', user: '', tag: '', trustCert: true }
 const AUTH: { id: SqlAuth; label: string; hint: string }[] = [
@@ -17,6 +19,7 @@ export function ConnectionEditor({ open, profile, problem, onClose, onSaved, onD
   open: boolean; profile: SqlProfile | null; problem?: string; onClose: () => void; onSaved: (p: SqlProfile) => void; onDeleted: () => void
 }): JSX.Element {
   const [f, setF] = useState<SqlProfileDraft>(EMPTY)
+  const [color, setColor] = useState<string | null>(null)
   const [password, setPassword] = useState('')
   const [errors, setErrors] = useState<ReturnType<typeof validateDraft>>({})
   const [test, setTest] = useState<SqlTestResult | null>(null)
@@ -24,7 +27,7 @@ export function ConnectionEditor({ open, profile, problem, onClose, onSaved, onD
   useEffect(() => {
     if (!open) return
     setF(profile ? { id: profile.id, name: profile.name, server: profile.server, database: profile.database, auth: profile.auth, user: profile.user, tag: profile.tag, trustCert: profile.trustCert } : EMPTY)
-    setPassword(''); setErrors({}); setTest(null); setBusy(false)
+    setColor(profile ? connColor(profile.id) : null); setPassword(''); setErrors({}); setTest(null); setBusy(false)
   }, [open, profile])
   const set = (p: Partial<SqlProfileDraft>): void => { setF((s) => ({ ...s, ...p })); setTest(null) }
   const save = async (): Promise<void> => {
@@ -36,6 +39,7 @@ export function ConnectionEditor({ open, profile, problem, onClose, onSaved, onD
     setBusy(true)
     try {
       const saved = await call<SqlProfile>('sql:save', draft)
+      setConnColor(saved.id, color)
       const r = await call<SqlTestResult>('sql:test', saved.id)
       setF((s) => ({ ...s, id: saved.id }))
       onSaved(saved)
@@ -44,7 +48,7 @@ export function ConnectionEditor({ open, profile, problem, onClose, onSaved, onD
   }
   const remove = async (): Promise<void> => {
     if (!profile || !await confirm({ title: `¿Borrar ${profile.name}?`, message: 'Se borra la conexión con su contraseña. Tus consultas no se tocan.', confirmLabel: 'Borrar', danger: true })) return
-    try { await call('sql:delete', profile.id); onDeleted(); onClose() } catch (err) { setTest({ ok: false, detail: errText(err), at: Date.now() }) }
+    try { await call('sql:delete', profile.id); setConnColor(profile.id, null); onDeleted(); onClose() } catch (err) { setTest({ ok: false, detail: errText(err), at: Date.now() }) }
   }
   const note = test ? { ok: test.ok, text: test.detail } : problem ? { ok: false, text: problem } : null
   return (
@@ -56,6 +60,7 @@ export function ConnectionEditor({ open, profile, problem, onClose, onSaved, onD
           <Field label="Nombre" error={errors.name}><input className="field" value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder="QA principal" aria-invalid={!!errors.name} /></Field>
           <Field label="Etiqueta"><input className="field" value={f.tag} onChange={(e) => set({ tag: e.target.value })} placeholder="QA" /></Field>
         </div>
+        <ConnColorPicker value={color} tag={f.tag} onChange={setColor} />
         <div className="grid grid-cols-[2fr_1fr] gap-3">
           <Field label="Servidor" error={errors.server}><input className="field font-mono" value={f.server} onChange={(e) => set({ server: e.target.value })} placeholder="10.0.0.5,1433" aria-invalid={!!errors.server} /></Field>
           <Field label="Base"><input className="field font-mono" value={f.database} onChange={(e) => set({ database: e.target.value })} placeholder="wgdb_000" /></Field>

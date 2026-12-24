@@ -10,7 +10,7 @@ import { cx, Mark } from '../ui'
 import { useHidden } from '../ui/toast'
 import { MODULES } from './modules'
 
-const ITEM = 'relative w-full flex items-center gap-2.5 h-[33px] px-2.5 rounded-lg text-left transition-colors'
+const ITEM = 'relative w-full flex items-center gap-2.5 h-8.25 px-2.5 rounded-lg text-left transition-colors'
 
 export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }): JSX.Element {
   const { module } = useNav()
@@ -25,7 +25,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
   }, [])
 
   return (
-    <aside style={{ width: collapsed ? 60 : 224 }} className="shrink-0 flex flex-col bg-side border-r border-line overflow-hidden transition-[width] duration-300 ease-(--ease)">
+    <aside style={{ width: `calc(var(--spacing) * ${collapsed ? 15 : 54})` }} className="shrink-0 flex flex-col bg-side border-r border-line overflow-hidden transition-[width] duration-300 ease-(--ease)">
       <div className={cx('drag h-12 flex items-center shrink-0', collapsed ? 'justify-center' : 'pl-4 pr-2.5 gap-2.5')}>
         {!collapsed && <><Mark size={24} /><span className="flex-1 text-[14px] font-semibold tracking-[-0.01em]">Setto</span></>}
         <button type="button" onClick={onToggle} title={collapsed ? 'Mostrar la barra (Ctrl+B)' : 'Achicar la barra (Ctrl+B)'} aria-label={collapsed ? 'Mostrar la barra' : 'Achicar la barra'} className="no-drag btn btn-ghost btn-icon"><SidebarSimple size={16} /></button>

@@ -123,6 +123,6 @@ function Panel({ title, children, onMore, i }: { title: string; children: React.
   )
 }
 function Row({ children, onClick, title, i }: { children: React.ReactNode; onClick: () => void; title: string; i: number }): JSX.Element {
-  return <button type="button" title={title} onClick={onClick} style={at(i)} className="rise w-full h-[38px] flex items-center gap-2.5 px-1.5 text-left border-b border-line last:border-0 hover:bg-hover transition-colors">{children}</button>
+  return <button type="button" title={title} onClick={onClick} style={at(i)} className="rise w-full h-9.5 flex items-center gap-2.5 px-1.5 text-left border-b border-line last:border-0 hover:bg-hover transition-colors">{children}</button>
 }
 const Nothing = ({ children }: { children: string }): JSX.Element => <p className="px-1.5 py-8 text-center text-ink-3">{children}</p>

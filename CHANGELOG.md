@@ -2,6 +2,31 @@
 
 Novedades de Setto por versión. Lo lee Ajustes → Acerca de → "Ver novedades".
 
+## 3.1.0 (sin publicar)
+
+### Nuevo
+- Editar datos desde el resultado: doble clic en una celda, agregar o eliminar filas. Una barra flotante muestra qué cambió y guarda en el lugar (Ctrl+S), con deshacer antes (Ctrl+Z) y después de guardar. Se aplica todo o nada, y si alguien cambió ese dato mientras tanto, no lo pisa.
+- La ventanita de Ctrl+Alt+V, hecha de nuevo: una fila de tarjetas en el centro de la pantalla con el contenido a la vista (textos, código, colores y capturas). Se elige con ← →, se pega con Enter y se busca escribiendo. Entra con animación y un sonido propio.
+- Las capturas salen mezcladas con lo último copiado, por hora, y una sacada con Setto cerrada se guarda al volver a abrirla.
+- Comparar el resultado de una consulta con otra base u otro servidor: qué filas cambian, dato por dato, y cuáles faltan de un lado. Corre en modo lectura y se copia para Excel.
+- Elegir cuántas filas traer (1.000, 5.000 o 20.000) en el pie del editor, y traer más desde el aviso del resultado.
+- Un clic en el tiempo de la consulta muestra en qué se fue: conectar, el servidor o traer las filas. «Medir lecturas» agrega las páginas leídas por tabla.
+- Tablas favoritas y recientes arriba del panel de objetos.
+- Vista compacta: menú, botones y filas más chicos en toda la app. Ajustes → Letra y tamaño → Menús y paneles permite volver a la amplia.
+- El panel de objetos de Consultas SQL se ensancha o achica arrastrando el borde.
+- Pestañas de resultados con ícono, borde y la cantidad de filas.
+- Ejecutar en verde, con F5 a la vista. F5 anda también con una celda en edición.
+- Historial y favoritas en el panel lateral, por día. Los @parámetros se completan debajo del editor, sin recuadros.
+- Resultados con más lugar y menos líneas; los errores muestran el mensaje del servidor y llevan a la línea.
+- Consultas SQL renovada: el panel de objetos muestra el servidor como árbol, con todas sus bases para abrir y colapsar, la base en uso marcada y las columnas de cada tabla. Clic derecho para el CREATE TABLE, el SELECT con columnas o preparar un procedimiento.
+- Un color por conexión, a la vista en la pestaña, el editor y al guardar datos. Las que tienen la etiqueta Producción o Cliente van en rojo solas.
+- Color de detalle para elegir en Consultas SQL: neutro (de fábrica), lila, rosa o amarillo. Los avisos y detalles de toda la app usan esa paleta.
+- Resultados: tipo de dato en cada columna y clic derecho para copiar la fila, copiar la columna para un IN o filtrar por ese valor.
+- El pie del editor dice en qué base corre la consulta y avisa si F5 va a ejecutar sólo lo seleccionado.
+
+### Correcciones
+- La primera consulta después de abrir Setto podía tardar 10 segundos o más: ahora el motor de consultas se prepara al abrir la app y atiende varios pedidos a la vez.
+
 ## 3.0.4 (sin publicar)
 
 ### Correcciones

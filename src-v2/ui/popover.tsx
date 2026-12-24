@@ -62,7 +62,7 @@ function moveFocus(e: React.KeyboardEvent<HTMLElement>): void {
 
 const ITEM = 'w-full flex items-center gap-2 h-8 px-2 rounded-[7px] text-left text-[12.5px] outline-none hover:bg-hover focus-visible:bg-hover focus:bg-hover disabled:opacity-45'
 
-export interface Option { id: string; label: string; hint?: string; badge?: ReactNode }
+export interface Option { id: string; label: string; hint?: string; badge?: ReactNode; /** Marca antes del nombre */ dot?: ReactNode }
 
 export function Select({ value, options, onChange, placeholder, label, className, field, icon: I, footer }: {
   value: string | null; options: Option[]; onChange: (id: string) => void; placeholder?: string; label: string; className?: string
@@ -90,6 +90,7 @@ export function Select({ value, options, onChange, placeholder, label, className
         onClick={() => setOpen((v) => !v)}
         className={cx(field ? 'field flex items-center gap-2 text-left' : 'btn btn-outline', 'min-w-0', className)}>
         {I && <I size={14} className="text-ink-3 shrink-0" />}
+        {current?.dot}
         <span className={cx('truncate', field && 'flex-1', !current && 'text-ink-3')}>{current?.label ?? placeholder ?? label}</span>
         {current?.badge}
         <CaretDown size={11} className="text-ink-3 shrink-0" />
@@ -102,6 +103,7 @@ export function Select({ value, options, onChange, placeholder, label, className
             <div ref={list} role="listbox" aria-label={label} className="max-h-72 overflow-y-auto">
               {shown.map((o) => (
                 <button key={o.id} data-item type="button" role="option" aria-selected={o.id === value} onClick={() => pick(o.id)} className={cx(ITEM, o.hint && 'h-11!')}>
+                  {o.dot}
                   <span className="flex-1 min-w-0">
                     <span className="block truncate">{o.label}</span>
                     {o.hint && <span className="block truncate text-[11.5px] text-ink-3">{o.hint}</span>}

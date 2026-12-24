@@ -15,8 +15,9 @@ import { RESTORE_DELAY_MS, restorableText, shouldRestore } from './paste-restore
  */
 
 const SHORTCUTS = ['CommandOrControl+Alt+V', 'CommandOrControl+Shift+Alt+V', 'CommandOrControl+Alt+S']
-const WIDTH = 720
-const HEIGHT = 500
+// Tarjetas en fila sobre el escritorio (transparente alrededor); la clásica es un panel.
+const CARDS = { width: 1180, height: 480 }
+const CLASSIC = { width: 720, height: 500 }
 /** Oculta y sin usar este rato → se destruye para liberar su memoria (se recrea en ~0,5 s). */
 const IDLE_DESTROY_MS = 5 * 60_000
 
@@ -25,14 +26,14 @@ let activeShortcut: string | null = null
 let idleTimer: ReturnType<typeof setTimeout> | null = null
 
 let page = { file: 'v2.html', hash: 'picker' }
+const classic = (): boolean => page.hash !== 'picker'
 
 /** Atajo que quedó activo (null = lo usa otra app). */
 export const pickerShortcut = (): string | null => activeShortcut
 
 function createPicker(icon: NativeImage | string): BrowserWindow {
   const win = new BrowserWindow({
-    width: WIDTH,
-    height: HEIGHT,
+    ...(classic() ? CLASSIC : CARDS),
     show: false,
     frame: false,
     resizable: false,
@@ -87,15 +88,26 @@ function showPicker(icon: NativeImage | string): void {
   if (pickerReady) reveal()
 }
 
+let showTimer: ReturnType<typeof setTimeout> | null = null
+function uncover(): void {
+  if (showTimer) { clearTimeout(showTimer); showTimer = null }
+  if (picker && !picker.isDestroyed()) picker.setOpacity(1)
+}
+
 function reveal(): void {
   if (!picker || picker.isDestroyed()) return
-  // En la pantalla donde está el mouse, un poco arriba del centro (como Spotlight).
+  // En la pantalla donde está el mouse: en el centro (la clásica, un poco más arriba, como Spotlight).
   const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
   const { x, y, width, height } = display.workArea
-  picker.setBounds({ x: Math.round(x + (width - WIDTH) / 2), y: Math.round(y + height * 0.2), width: WIDTH, height: HEIGHT })
+  const size = classic() ? CLASSIC : { width: Math.min(CARDS.width, width), height: Math.min(CARDS.height, height) }
+  picker.setBounds({ x: Math.round(x + (width - size.width) / 2), y: Math.round(y + (classic() ? height * 0.2 : (height - size.height) / 2)), ...size })
+  // Invisible hasta que la página dibuje el primer cuadro: si no, se ve un instante lo de la vez anterior.
+  if (!classic()) picker.setOpacity(0)
   picker.show()
   picker.focus()
   picker.webContents.send('snippet-picker:opened')
+  if (showTimer) clearTimeout(showTimer)
+  showTimer = classic() ? null : setTimeout(uncover, 200)
 }
 
 // ── Pegado automático ────────────────────────────────────────────────────────
@@ -182,8 +194,8 @@ export async function pasteKeepingClipboard(text: string, delayMs: number, back 
   return ok
 }
 
-export function registerSnippetPicker(ipcMain: IpcMain, icon: NativeImage | string, classic: boolean): void {
-  if (classic) page = { file: 'index.html', hash: 'snippet-picker' }
+export function registerSnippetPicker(ipcMain: IpcMain, icon: NativeImage | string, classicUi: boolean): void {
+  if (classicUi) page = { file: 'index.html', hash: 'snippet-picker' }
   for (const accel of SHORTCUTS) {
     try {
       if (globalShortcut.register(accel, () => {
@@ -225,6 +237,7 @@ export function registerSnippetPicker(ipcMain: IpcMain, icon: NativeImage | stri
     return { ok: true, pasted: false }
   })
 
+  ipcMain.on('snippet-picker:ready', uncover)
   ipcMain.on('snippet-picker:close', () => { if (picker && !picker.isDestroyed()) picker.hide() })
 }
 

@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { EditorState, Text, Transaction, type StateEffect, type TransactionSpec } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import type { EolKind, FileChangedEvent, FileEncoding, ReadFileResponse, WriteFileResponse } from '../../../src/plugins/file-editor/types'
+import { setDirty } from '../../lib/dirty'
 import { call, errText } from '../../lib/ipc'
 import { confirm } from '../../ui/modal'
 import { toast } from '../../ui/toast'
@@ -382,11 +383,11 @@ export function persist(): void {
   }
   try {
     localStorage.setItem(KEY, JSON.stringify(session))
-    if (warned) { warned = false; window.api.send('app:dirty', []) }
+    if (warned) { warned = false; setDirty('editor', []) }
   } catch {
     // No entra: si se cierra la app se pierde lo que no esté guardado. Que main pregunte antes.
     const names = docs.filter((d) => d.dirty).map((d) => d.name)
-    window.api.send('app:dirty', names)
+    setDirty('editor', names)
     if (!warned) { warned = true; toast('Hay cambios demasiado grandes para respaldarlos solos. Guardá los archivos antes de cerrar.', 'error', { ms: 10_000 }) }
   }
 }

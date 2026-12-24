@@ -176,7 +176,7 @@ export function ServiceForm({ open, onClose, initial }: Base & { initial?: Servi
         <Field label="Nombre"><input autoFocus className="field" value={nombre} maxLength={100} placeholder="Luz, internet, expensas…" onChange={(e) => setNombre(e.target.value)} /></Field>
         <div role="radiogroup" aria-label="Ícono" className="flex flex-wrap gap-1">
           {[...Object.entries(ICONS)].map(([id, I]) => (
-            <button key={id} type="button" role="radio" aria-checked={emoji === id} aria-label={id} onClick={() => setEmoji(id)} className={cx('grid place-items-center w-[34px] h-[34px] rounded-lg transition-colors', emoji === id ? 'bg-ink text-card' : 'text-ink-2 hover:bg-hover')}><I size={17} /></button>
+            <button key={id} type="button" role="radio" aria-checked={emoji === id} aria-label={id} onClick={() => setEmoji(id)} className={cx('grid place-items-center w-8.5 h-8.5 rounded-lg transition-colors', emoji === id ? 'bg-ink text-card' : 'text-ink-2 hover:bg-hover')}><I size={17} /></button>
           ))}
         </div>
         <div>

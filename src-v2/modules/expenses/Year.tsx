@@ -29,7 +29,7 @@ export function Year({ data, prefs, year, openPago }: { data: GastosData; prefs:
       <div ref={box} className="overflow-auto min-h-0">
         <table className="w-full border-separate border-spacing-0 text-[12px]">
           <thead>
-            <tr className="[&>th]:sticky [&>th]:top-0 [&>th]:z-10 [&>th]:h-[30px] [&>th]:bg-well [&>th]:font-medium [&>th]:text-[11.5px] [&>th]:text-ink-3">
+            <tr className="[&>th]:sticky [&>th]:top-0 [&>th]:z-10 [&>th]:h-7.5 [&>th]:bg-well [&>th]:font-medium [&>th]:text-[11.5px] [&>th]:text-ink-3">
               <th className="left-0 z-20! min-w-[112px] px-2.5 text-left rounded-l-lg">Servicio</th>
               {g.meses.map((m) => <th key={m} aria-current={m === now ? 'date' : undefined} className={cx('min-w-[51px] px-1.5 text-right', m === now && 'text-ink!')}>{mesShort(m)}</th>)}
               <th className="min-w-[68px] px-2 text-right rounded-r-lg">Total</th>
