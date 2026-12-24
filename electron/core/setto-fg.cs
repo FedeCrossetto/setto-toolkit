@@ -1,6 +1,6 @@
 // Ayudante de Setto para Windows: habla JSON por líneas con la app (ver win-helper.ts).
 // Lo compila scripts/before-pack.mjs al armar el instalador; en desarrollo, la primera vez que se usa.
-using System; using System.Diagnostics; using System.Reflection; using System.Runtime.InteropServices; using System.Text;
+using System; using System.Diagnostics; using System.Reflection; using System.Runtime.InteropServices; using System.Text; using System.Threading;
 using System.Text.RegularExpressions; using System.Windows.Forms;
 [assembly: AssemblyTitle("Ayudante de Setto")]
 [assembly: AssemblyProduct("Setto")]
@@ -42,10 +42,69 @@ static class SettoFgHelper {
     }
     return sb.Append("]}").ToString();
   }
-  // Ctrl+V a la ventana de adelante (KEYEVENTF_KEYUP = 2).
-  static void Paste() {
-    keybd_event(0x11, 0, 0, UIntPtr.Zero); keybd_event(0x56, 0, 0, UIntPtr.Zero);
-    keybd_event(0x56, 0, 2, UIntPtr.Zero); keybd_event(0x11, 0, 2, UIntPtr.Zero);
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool on);
+  [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
+  [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+  [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+  [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr p, uint access, out IntPtr t);
+  [DllImport("advapi32.dll")] static extern bool GetTokenInformation(IntPtr t, int what, out int value, int size, out int used);
+  // ¿El proceso corre como administrador? (TOKEN_QUERY = 8, TokenElevation = 20)
+  static bool Elevated(IntPtr process) {
+    IntPtr t; int on, used;
+    if (!OpenProcessToken(process, 8, out t)) return Marshal.GetLastWin32Error() == 5;
+    bool ok = GetTokenInformation(t, 20, out on, 4, out used);
+    CloseHandle(t);
+    return ok && on != 0;
+  }
+  [StructLayout(LayoutKind.Sequential)] struct MSG { public IntPtr h; public uint m; public IntPtr w, l; public uint t; public int x, y; }
+  [DllImport("user32.dll")] static extern bool PeekMessage(out MSG m, IntPtr h, uint min, uint max, uint remove);
+  [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
+  // Volver a la ventana donde estaba el usuario y esperar a que quede adelante de verdad. Windows sólo
+  // deja cambiarla a quien comparte la entrada con la de adelante (AttachThreadInput, que necesita una
+  // cola de mensajes: la crea PeekMessage) o recibió la última tecla (el toque de Alt).
+  static bool Activate(IntPtr to) {
+    if (!IsWindow(to)) return false;
+    MSG msg; PeekMessage(out msg, IntPtr.Zero, 0, 0, 0);
+    uint pid, me = GetCurrentThreadId();
+    for (int i = 0; i < 25; i++) {
+      IntPtr now = GetForegroundWindow();
+      if (now == to) { if (i > 0) Thread.Sleep(40); return true; }
+      if (i % 3 == 0) {
+        uint other = now == IntPtr.Zero ? 0 : GetWindowThreadProcessId(now, out pid);
+        bool joined = other != 0 && other != me && AttachThreadInput(me, other, true);
+        if (i >= 6) { keybd_event(0x12, 0x38, 0, UIntPtr.Zero); keybd_event(0x12, 0x38, 2, UIntPtr.Zero); }
+        BringWindowToTop(to); SetForegroundWindow(to);
+        if (joined) AttachThreadInput(me, other, false);
+      }
+      Thread.Sleep(20);
+    }
+    return GetForegroundWindow() == to;
+  }
+  // Ctrl+V (KEYEVENTF_KEYUP = 2). Con "to", primero vuelve a esa ventana. Devuelve "ok", "lost" (no se
+  // pudo volver) o "admin" (Windows descarta las teclas que se le mandan a un programa elevado).
+  static string Paste(string line) {
+    var m = Regex.Match(line, "\"to\"\\s*:\\s*(\\d+)");
+    IntPtr to = m.Success ? new IntPtr(long.Parse(m.Groups[1].Value)) : IntPtr.Zero;
+    if (m.Success && !Activate(to)) return "\"lost\"";
+    uint pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid);
+    IntPtr p = OpenProcess(0x1000, false, pid);
+    if (p != IntPtr.Zero) {
+      bool admin = Elevated(p) && !Elevated(GetCurrentProcess());
+      CloseHandle(p);
+      if (admin) return "\"admin\"";
+    }
+    // Con Shift, Alt o Windows todavía apretadas no sería Ctrl+V: esperar a que las suelte.
+    for (int i = 0; i < 40 && (GetAsyncKeyState(0x10) < 0 || GetAsyncKeyState(0x12) < 0 || GetAsyncKeyState(0x5B) < 0); i++) Thread.Sleep(20);
+    // Última mirada: si otra ventana se metió en el medio, volver una vez más.
+    if (m.Success && GetForegroundWindow() != to && !Activate(to)) return "\"lost\"";
+    // Con código de tecla físico (0x1D, 0x2F): algunas consolas y escritorios remotos ignoran las que no lo traen.
+    keybd_event(0x11, 0x1D, 0, UIntPtr.Zero); keybd_event(0x56, 0x2F, 0, UIntPtr.Zero);
+    keybd_event(0x56, 0x2F, 2, UIntPtr.Zero); keybd_event(0x11, 0x1D, 2, UIntPtr.Zero);
+    return "\"ok\"";
   }
   static string Esc(string s) {
     var b = new StringBuilder();
@@ -69,7 +128,7 @@ static class SettoFgHelper {
       var b = Screen.FromHandle(h).Bounds;
       full = r.Left <= b.Left && r.Top <= b.Top && r.Right >= b.Right && r.Bottom >= b.Bottom;
     }
-    return "{\"app\":\"" + Esc(name) + "\",\"title\":\"" + Esc(sb.ToString()) + "\",\"full\":" + (full ? "true" : "false") + "}";
+    return "{\"app\":\"" + Esc(name) + "\",\"title\":\"" + Esc(sb.ToString()) + "\",\"full\":" + (full ? "true" : "false") + ",\"hwnd\":" + h.ToInt64() + "}";
   }
   static void Main() {
     Console.OutputEncoding = new UTF8Encoding(false);
@@ -81,7 +140,7 @@ static class SettoFgHelper {
       string id = m.Success ? m.Groups[1].Value : "0";
       try {
         string result;
-        if (line.Contains("\"paste\"")) { Paste(); result = "true"; }
+        if (line.Contains("\"paste\"")) result = Paste(line);
         else if (line.Contains("\"fg\"")) result = Fg();
         else if (line.Contains("\"files\"")) result = Files(line);
         else throw new Exception("cmd?");

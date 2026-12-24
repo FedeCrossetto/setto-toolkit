@@ -2,6 +2,12 @@
 
 Novedades de Setto por versión. Lo lee Ajustes → Acerca de → "Ver novedades".
 
+## 3.0.3 (sin publicar)
+
+### Correcciones
+- Al pegar desde Ctrl+Alt+V o desde el widget con el teclado, Setto vuelve a la ventana donde estabas antes de mandar el Ctrl+V (a veces no se pegaba nada). Si no puede volver, o si ese programa está abierto como administrador, avisa y el texto queda copiado.
+- Ctrl+Alt+V de nuevo cierra la ventanita.
+
 ## 3.0.2 (sin publicar)
 
 ### Nuevo

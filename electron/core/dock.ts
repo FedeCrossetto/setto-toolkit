@@ -2,7 +2,7 @@ import { app, BrowserWindow, clipboard, globalShortcut, screen, shell } from 'el
 import type { IpcMain, NativeImage } from 'electron'
 import path from 'path'
 import type { SettingsService } from './services/settings.service'
-import { foregroundWindow } from './win-helper'
+import { foregroundWindow, rememberTarget } from './win-helper'
 import { pasteKeepingClipboard, simulatePaste } from './snippet-picker'
 import { clipText, onClipAdded, onVideoCopied } from './clipboard-history'
 import { saveCopiedVideo } from '../plugins/captures/videos'
@@ -158,6 +158,14 @@ function stopCursorWatch(): void {
   cursorTimer = null
 }
 
+/** Tomar el foco para escribir, anotando antes dónde estaba el usuario (ahí se pega después). */
+function takeFocus(): void {
+  if (!dock || dock.isDestroyed() || dock.isFocused()) return
+  void rememberTarget().then(() => {
+    if (dock && !dock.isDestroyed() && expanded) { dock.setFocusable(true); dock.focus() }
+  })
+}
+
 function setExpanded(next: boolean, focus = false): void {
   if (!dock || dock.isDestroyed() || hiddenForFullscreen) return
   if (!next && pinned) return
@@ -169,7 +177,7 @@ function setExpanded(next: boolean, focus = false): void {
     if (!was) followCursorDisplay()
     // Primero agrandar la ventana (transparente) y después avisar: el panel entra animado.
     dock.setBounds(boundsFor(true))
-    if (focus) { dock.setFocusable(true); dock.focus() }
+    if (focus) takeFocus()
     if (!was) openedByKey = focus
     send()
     watchCursor()
@@ -386,7 +394,7 @@ export function registerDock(ipcMain: IpcMain, settings: SettingsService, icon: 
   ipcMain.on('dock:collapse', () => setExpanded(false))
   ipcMain.on('dock:pin', (_e, on: unknown) => { pinned = on === true; if (!pinned) setExpanded(false); send() })
   /** El buscador necesita teclado: sólo entonces la barra toma el foco. */
-  ipcMain.on('dock:want-focus', () => { if (dock && !dock.isDestroyed()) { dock.setFocusable(true); dock.focus() } })
+  ipcMain.on('dock:want-focus', takeFocus)
   ipcMain.handle('dock:state', () => { const s = state(); requestedTab = null; return s })
   /** Abrir la barra con el teclado en una pestaña (Ctrl+K → "Bloc" desde la ventana principal). */
   ipcMain.on('dock:open', (_e, tab: unknown) => {
@@ -422,9 +430,9 @@ export function registerDock(ipcMain: IpcMain, settings: SettingsService, icon: 
     const hadFocus = !!dock?.isFocused()
     if (hadFocus) { pinned = false; setExpanded(false) }
     const delay = hadFocus ? 180 : 60
-    if (text !== null) return { ok: true, pasted: await pasteKeepingClipboard(text, delay) }
+    if (text !== null) return { ok: true, pasted: await pasteKeepingClipboard(text, delay, hadFocus) }
     await new Promise((r) => setTimeout(r, delay))
-    return { ok: true, pasted: await simulatePaste() }
+    return { ok: true, pasted: await simulatePaste(hadFocus) }
   })
 
   /** Copiar texto (snippet, transformación) al portapapeles, sin pegar: el clic de la barra copia. */

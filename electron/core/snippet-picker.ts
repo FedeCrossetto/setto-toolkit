@@ -3,7 +3,7 @@ import type { IpcMain, NativeImage } from 'electron'
 import { execFile } from 'child_process'
 import path from 'path'
 import { logger } from './logger'
-import { sendPasteKeys } from './win-helper'
+import { rememberTarget, sendPasteKeys } from './win-helper'
 import { isPrivateClipboard, writeClipboardSilently } from './clipboard-history'
 import { RESTORE_DELAY_MS, restorableText, shouldRestore } from './paste-restore'
 
@@ -113,10 +113,10 @@ const PASTE_KEYS = process.platform === 'darwin' ? 'Cmd+V' : 'Ctrl+V'
 const live = new Set<Notification>()
 
 /** No se pudo simular la tecla: el texto ya está en el portapapeles, avisar para pegarlo a mano. */
-function notifyManualPaste(): void {
+function notifyManualPaste(admin = false): void {
   try {
     if (!Notification.isSupported()) return
-    const n = new Notification({ title: `Copiado — pegalo con ${PASTE_KEYS}`, body: 'No se pudo pegar automáticamente en la app de adelante.', silent: true })
+    const n = new Notification({ title: `Copiado — pegalo con ${PASTE_KEYS}`, body: admin ? 'Ese programa está abierto como administrador y Windows no deja que Setto pegue ahí.' : 'No se pudo pegar automáticamente en la app de adelante.', silent: true })
     live.add(n)
     n.on('close', () => live.delete(n))
     n.on('click', () => live.delete(n))
@@ -128,12 +128,17 @@ function notifyManualPaste(): void {
  * Simula Ctrl+V (Cmd+V) en la app que tiene el foco. En Windows usa el ayudante
  * que ya está corriendo (rápido) y, si no está disponible, PowerShell SendKeys.
  * Si nada funciona avisa con una notificación. Devuelve si se pudo.
+ * `back`: una ventana de Setto tenía el foco; volver antes a la anotada con `rememberTarget`.
  */
-export async function simulatePaste(): Promise<boolean> {
+export async function simulatePaste(back = false): Promise<boolean> {
   let ok: boolean
   if (process.platform === 'win32') {
     // No usar wscript + .js: CrowdStrike mata Setto.exe con ese patrón (ver sendPasteKeys).
-    ok = await sendPasteKeys()
+    const r = await sendPasteKeys(back)
+    logger.info('snippet-picker', `pegar: ${r}`)
+    // Sin la ventana correcta adelante no se manda nada: iría a parar a cualquier lado.
+    if (r === 'lost' || r === 'admin') { notifyManualPaste(r === 'admin'); return false }
+    ok = r === 'ok'
     if (!ok) {
       ok = await run('powershell.exe', [
         '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command',
@@ -168,11 +173,11 @@ export function restoreClipboardLater(prev: string | null, pasted: string): void
 }
 
 /** Copiar `text`, simular el pegado y restaurar lo que había. Si no se pudo pegar, el texto queda copiado. */
-export async function pasteKeepingClipboard(text: string, delayMs: number): Promise<boolean> {
+export async function pasteKeepingClipboard(text: string, delayMs: number, back = false): Promise<boolean> {
   const prev = snapshotClipboardText()
   clipboard.writeText(text)
   await new Promise((r) => setTimeout(r, delayMs))
-  const ok = await simulatePaste()
+  const ok = await simulatePaste(back)
   if (ok) restoreClipboardLater(prev, text)
   return ok
 }
@@ -181,7 +186,11 @@ export function registerSnippetPicker(ipcMain: IpcMain, icon: NativeImage | stri
   if (classic) page = { file: 'index.html', hash: 'snippet-picker' }
   for (const accel of SHORTCUTS) {
     try {
-      if (globalShortcut.register(accel, () => showPicker(icon))) {
+      if (globalShortcut.register(accel, () => {
+        // El mismo atajo la cierra.
+        if (picker && !picker.isDestroyed() && picker.isVisible()) { picker.hide(); return }
+        void rememberTarget().then(() => showPicker(icon))
+      })) {
         activeShortcut = accel
         logger.info('snippet-picker', `Atajo global: ${accel}`)
         break
@@ -202,7 +211,7 @@ export function registerSnippetPicker(ipcMain: IpcMain, icon: NativeImage | stri
       return { ok: true, pasted: false }
     }
     // Esperar a que el SO devuelva el foco a la app anterior; después se restaura lo que había copiado.
-    const pasted = await pasteKeepingClipboard(text, 140)
+    const pasted = await pasteKeepingClipboard(text, 140, true)
     return { ok: true, pasted }
   })
 
@@ -211,7 +220,7 @@ export function registerSnippetPicker(ipcMain: IpcMain, icon: NativeImage | stri
     if (picker && !picker.isDestroyed()) picker.hide()
     if (autoPaste === true) {
       await new Promise((r) => setTimeout(r, 140))
-      return { ok: true, pasted: await simulatePaste() }
+      return { ok: true, pasted: await simulatePaste(true) }
     }
     return { ok: true, pasted: false }
   })

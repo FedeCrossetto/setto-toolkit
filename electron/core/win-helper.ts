@@ -240,9 +240,9 @@ async function startFg(): Promise<boolean> {
 }
 
 /** Ventana en primer plano: `{ app: 'WigosGUI', title: 'Error', full: false }` (full = pantalla completa). */
-export async function foregroundWindow(): Promise<{ app: string; title: string; full?: boolean } | null> {
+export async function foregroundWindow(): Promise<{ app: string; title: string; full?: boolean; hwnd?: number } | null> {
   if (process.platform !== 'win32') return null
-  type Fg = { app: string; title: string; full?: boolean }
+  type Fg = { app: string; title: string; full?: boolean; hwnd?: number }
   if (await startFg()) return fgWorker.call<Fg>('fg', {}, 5000)
   return psWorker.call<Fg>('fg', {}, 5000)
 }
@@ -252,12 +252,27 @@ export async function foregroundWindow(): Promise<{ app: string; title: string; 
  * lanzaba wscript con un .js que mandaba la tecla: el antivirus de la empresa
  * (CrowdStrike) mataba Setto.exe al instante (código 0xE0000027) con ese patrón.
  */
-export async function sendPasteKeys(): Promise<boolean> {
-  if (process.platform !== 'win32' || !(await startFg())) return false
-  try { return (await fgWorker.call<boolean>('paste', {}, 3000)) === true } catch (err) {
+export async function sendPasteKeys(back = false): Promise<PasteResult> {
+  if (process.platform !== 'win32' || !(await startFg())) return 'failed'
+  try { return await fgWorker.call<PasteResult>('paste', back && target ? { to: target } : {}, 4000) } catch (err) {
     logger.warn('fg-helper', `paste: ${err instanceof Error ? err.message : String(err)}`)
-    return false
+    return 'failed'
   }
+}
+/** `lost`: no se pudo volver a la ventana de antes · `admin`: es un programa abierto como administrador · `failed`: sin ayudante. */
+export type PasteResult = 'ok' | 'lost' | 'admin' | 'failed'
+
+let target: number | null = null
+let targetTurn = 0
+/**
+ * Anotar la ventana donde está el usuario, justo ANTES de que una de Setto tome el foco: al
+ * cerrarla Windows no siempre vuelve a esa, y el Ctrl+V iría a otro lado. No demora más de 250 ms.
+ */
+export async function rememberTarget(): Promise<void> {
+  const turn = ++targetTurn
+  target = null
+  const fg = await Promise.race([foregroundWindow().catch(() => null), new Promise<null>((r) => { setTimeout(() => r(null), 250) })])
+  if (turn === targetTurn) target = fg?.hwnd ?? null
 }
 
 /**

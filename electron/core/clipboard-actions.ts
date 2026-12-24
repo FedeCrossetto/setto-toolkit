@@ -51,9 +51,9 @@ export async function copyTextFromClipboardImage(): Promise<{ ok: boolean; text?
 export function registerClipboardActions(ipcMain: IpcMain): void {
   register('next', NEXT_SHORTCUTS, () => {
     const item = takeNextFromQueue()
-    if (!item) { notify('No hay secuencia para pegar', 'Armala desde el selector (Ctrl+Alt+V): elegí varios con Espacio y «Pegar en secuencia».'); return }
+    if (!item) { notify('No hay secuencia para pegar', 'Armala desde el selector (Ctrl+Alt+V): marcá varios con Shift+Enter y apretá Enter.'); return }
     // Esperar a que el usuario suelte las teclas del atajo antes de simular Ctrl+V.
-    setTimeout(simulatePaste, 220)
+    setTimeout(() => void simulatePaste(), 220)
   })
   register('ocr', OCR_SHORTCUTS, () => {
     void copyTextFromClipboardImage().then((r) => {
