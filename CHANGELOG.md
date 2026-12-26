@@ -2,6 +2,15 @@
 
 Novedades de Setto por versión. Lo lee Ajustes → Acerca de → "Ver novedades".
 
+## 3.5.0 (sin publicar)
+
+### Cambios
+- Editor: F2, doble clic en la pestaña o clic derecho cambian el nombre de un archivo, y se escribe ahí mismo. Los marcadores pasan de F2 a F4.
+- Editor: el árbol de carpetas es nuevo, con íconos por tipo de archivo, líneas que guían y colores para lo modificado y lo nuevo en git.
+- Editor: en el árbol se puede duplicar, cortar, copiar, pegar, arrastrar para mover y borrar con Supr. También se maneja con las flechas.
+- Editor: clic derecho sobre el código para cortar, copiar, pegar, buscar o comentar, y sobre la lista de abiertos.
+- Editor: «Mostrar en el árbol» ubica el archivo de una pestaña, y «Cerrar las guardadas» cierra todo lo que no tiene cambios.
+
 ## 3.4.0 (sin publicar)
 
 ### Cambios

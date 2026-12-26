@@ -16,7 +16,7 @@ const INVOKE_CHANNELS = new Set([
   'editor:read-dir', 'editor:open-folder-dialog', 'editor:open-dialog',
   'editor:read-file', 'editor:read-image', 'editor:write-file', 'editor:save-dialog',
   'editor:watch-start', 'editor:watch-stop', 'editor:reveal',
-  'editor:create-file', 'editor:create-dir', 'editor:rename', 'editor:delete', 'editor:delete-permanent',
+  'editor:create-file', 'editor:create-dir', 'editor:rename', 'editor:copy', 'editor:git-status', 'editor:delete', 'editor:delete-permanent',
   'editor:find-in-files', 'editor:recent-get', 'editor:exists', 'editor:recent-clear', 'editor:git-diff', 'editor:git-branch',
   'editor:replace-in-files', 'editor:history-list', 'editor:history-read', 'editor:history-restore',
   'app:version', 'app:pending-file', 'app:fetch-remote-image',

@@ -117,6 +117,21 @@ export function pruneTotal(base: string, maxBytes = MAX_TOTAL_BYTES): void {
   }
 }
 
+/** El archivo (o la carpeta) cambió de nombre: sus versiones lo siguen. */
+export function moveSnapshots(base: string, from: string, to: string): void {
+  const move = (a: string, b: string): void => {
+    const src = dirFor(base, a), dst = dirFor(base, b), idx = readIndex(src)
+    if (!idx || src === dst || fs.existsSync(dst)) return
+    fs.renameSync(src, dst)
+    writeIndex(dst, { ...idx, path: b })
+  }
+  move(from, to)
+  const under = from.toLowerCase() + path.sep
+  let dirs: string[] = []
+  try { dirs = fs.readdirSync(base) } catch { return }
+  for (const d of dirs) { const p = readIndex(path.join(base, d))?.path; if (p?.toLowerCase().startsWith(under)) move(p, to + p.slice(from.length)) }
+}
+
 /** Versiones de un archivo, la más nueva primero. */
 export function listSnapshots(base: string, filePath: string): HistoryEntry[] {
   const idx = readIndex(dirFor(base, filePath))

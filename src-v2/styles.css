@@ -265,6 +265,7 @@
   /* Celda editada: tinte suave y una marca en la esquina. */
   .cell-changed { background: linear-gradient(225deg, var(--accent) 5px, transparent 5.5px) var(--accent-soft); }
   .fade { animation: fade .3s ease backwards; }
+  .tree-in { animation: fade .16s ease backwards; }
 
   /* Ventanita de pegar (Ctrl+Alt+V): tarjetas sueltas sobre el escritorio, que se reparten desde abajo. */
   .pick-solid { background: var(--card); border: 1px solid var(--line-strong); box-shadow: 0 16px 30px -14px rgb(0 0 0 / .38), 0 2px 6px rgb(0 0 0 / .07); }

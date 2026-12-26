@@ -15,7 +15,8 @@ import { registerHandler } from '../../core/ipc-handler'
 import { logger } from '../../core/logger'
 import { addAuthorizedRoot, assertInAuthorizedRoot, validatePath, validateRootDir } from './path-guard'
 import { decodeFile, decodeBytes, detectEncoding, encodeFile, encodeText, isEolKind, isFileEncoding, looksBinary } from './encoding'
-import { addSnapshot, listSnapshots, readSnapshot, lineDelta } from './history'
+import { addSnapshot, listSnapshots, readSnapshot, lineDelta, moveSnapshots } from './history'
+import { copyItem, gitMarks, moveItem } from './files'
 import { buildMatcher, replaceInText } from './replace'
 import { registerWorkspace } from './workspace'
 import { repoEngine } from '../repo-search/engine'
@@ -388,16 +389,28 @@ export const handlers: PluginHandlers = {
       return { ok: true }
     })
 
-    registerHandler(ipcMain, 'editor:rename', (_e, oldPath: string, newPath: string) => {
-      const safeOld = validatePath(oldPath)
-      const safeNew = validatePath(newPath)
-      assertInAuthorizedRoot(safeOld)
-      assertInAuthorizedRoot(safeNew)
-      // renameSync silently overwrites an existing target on POSIX — refuse instead
-      if (fs.existsSync(safeNew)) throw new Error(`Ya existe un archivo llamado "${path.basename(safeNew)}"`)
-      fs.renameSync(safeOld, safeNew)
+    registerHandler(ipcMain, 'editor:rename', async (_e, oldPath: string, newPath: string) => {
+      const from = validatePath(oldPath), to = validatePath(newPath)
+      assertInAuthorizedRoot(from)
+      assertInAuthorizedRoot(to)
+      await moveItem(from, to)
+      engine.changed()
+      try { moveSnapshots(historyBase(), from, to) } catch { /* best-effort */ }
+      const follow = (p: string): string => (p.toLowerCase() === from.toLowerCase() || p.toLowerCase().startsWith(from.toLowerCase() + path.sep) ? to + p.slice(from.length) : p)
+      settings.setJSON(RECENT_KEY, getRecentFiles(settings).map((r) => { const p = follow(r.path); return p === r.path ? r : { ...r, path: p, name: path.basename(p) } }))
       return { ok: true }
     })
+
+    /** Copia adentro de una carpeta; si el nombre está usado, le agrega «copia». */
+    registerHandler(ipcMain, 'editor:copy', async (_e, fromPath: string, dirPath: string): Promise<string> => {
+      const from = validatePath(fromPath), dir = validatePath(dirPath)
+      assertInAuthorizedRoot(from)
+      assertInAuthorizedRoot(dir)
+      const to = await copyItem(from, dir)
+      engine.changed()
+      return to
+    })
+    registerHandler(ipcMain, 'editor:git-status', (_e, dirs: string[]) => gitMarks((Array.isArray(dirs) ? dirs.slice(0, 400) : []).map((d) => validatePath(d))))
 
     registerHandler(ipcMain, 'editor:delete', (_e, targetPath: string) => {
       const safe = validatePath(targetPath)

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowsLeftRight, ClockCounterClockwise, Code, Copy, DotsThree, File, FloppyDisk, FolderOpen, FolderPlus, Funnel, GitBranch, HardDrive, Keyboard, MagnifyingGlass, Plus, SidebarSimple, TextAa, X } from '@phosphor-icons/react'
+import { ArrowsLeftRight, ClockCounterClockwise, Code, DotsThree, File, FloppyDisk, FolderOpen, FolderPlus, Funnel, GitBranch, HardDrive, Keyboard, MagnifyingGlass, Plus, SidebarSimple, TextAa, X } from '@phosphor-icons/react'
 import { openSearchPanel } from '@codemirror/search'
 import { formatDocument } from '../../../src/plugins/file-editor/format'
 import type { EolKind, FileEncoding, HistoryEntry } from '../../../src/plugins/file-editor/types'
@@ -15,10 +15,11 @@ import { toast, toastError } from '../../ui/toast'
 import { CodeView } from './CodeView'
 import { CompareView } from './CompareView'
 import {
-  activate, activeDoc, addFolder, addFolders, apply, ask, baseName, closeMany, closeTab, compare, compareWith, dirName, ed, keepMine, moveTab, newDoc, openDialog, openPath, peek,
-  previousDoc, reopen, replaceText, save, saveAll, setAutosave, setLang, setMeta, setWrap, start, tabName, takeTheirs, useEditor, type Doc,
+  activate, activeDoc, addFolder, addFolders, apply, ask, baseName, closeTab, compare, compareWith, dirName, ed, keepMine, moveTab, newDoc, openDialog, openPath, peek,
+  previousDoc, reopen, replaceText, save, saveAll, setAutosave, setLang, setMeta, setWrap, start, startRename, tabName, takeTheirs, useEditor, type Doc,
 } from './docs'
 import { lang, LANG_OPTIONS, type LangId } from './languages'
+import { docMenu, FileIcon, finishRename, NameInput } from './files'
 import { filterLines, LINE_TOOLS } from './lines'
 import { QuickOpen } from './QuickOpen'
 import { hasSymbols } from './symbols'
@@ -34,7 +35,7 @@ const SHORTCUTS: [string, string][] = [
   ['Ctrl+W', 'Cerrar la pestaña'], ['Ctrl+Shift+T', 'Volver a abrir la última cerrada'], ['Ctrl+Tab', 'Ir a la pestaña usada antes'], ['Ctrl+Shift+E', 'Mostrar u ocultar el panel'],
   ['Ctrl+Alt+C', 'Comparar con el archivo anterior'], ['F8  F7', 'Diferencia siguiente, anterior'], ['Alt+→  Alt+←', 'Pasar la diferencia de un lado al otro'],
   ['Ctrl+F  Ctrl+H', 'Buscar, reemplazar'], ['Ctrl+Shift+F', 'Buscar en las carpetas'], ['Ctrl+G', 'Ir a la línea'], ['Ctrl+R', 'Ir a un método o título'],
-  ['Ctrl+F2', 'Marcar la línea'], ['F2  Shift+F2', 'Marcador siguiente, anterior'],
+  ['Ctrl+F2', 'Marcar la línea'], ['F4  Shift+F4', 'Marcador siguiente, anterior'], ['F2', 'Cambiar el nombre del archivo'],
   ['Ctrl+D', 'Seleccionar la siguiente igual'], ['Ctrl+clic', 'Agregar otro cursor'], ['Alt+↑  Alt+↓', 'Mover la línea'], ['Ctrl+Shift+D', 'Duplicar la línea'], ['Ctrl+Shift+K', 'Borrar la línea'],
   ['Ctrl+L', 'Seleccionar la línea'], ['Ctrl+/', 'Comentar'], ['Shift+Alt+F', 'Ordenar el formato'], ['Alt+Z', 'Ajustar las líneas largas'],
 ]
@@ -97,6 +98,8 @@ export function Editor(): JSX.Element {
       if (mod && !e.altKey && ['w', 'r'].includes(k)) e.preventDefault()
       if (dialog) return
       const run = ((): (() => void) | null => {
+        // En el árbol, F2 es para la fila elegida.
+        if (e.key === 'F2' && !mod && !e.altKey && !e.shiftKey) return (e.target as HTMLElement).closest?.('[data-node]') ? null : () => { const x = target(); if (x && !x.readOnly && !x.gone) startRename(x.id) }
         if (e.key === 'Tab' && e.ctrlKey) return () => {
           cycle ??= { list: [...ed.recent, ...ed.tabs.filter((t) => !ed.recent.includes(t))], i: 0 }
           if (cycle.list.length < 2) return
@@ -158,7 +161,7 @@ export function Editor(): JSX.Element {
       <div className={cx('card flex-1 min-w-0 flex flex-col overflow-hidden transition-shadow', drag && 'ring-2 ring-blue/50')}>
         <div className="flex items-center gap-1 h-11 px-1.5 border-b border-line shrink-0">
           <IconButton icon={SidebarSimple} label={sideOn ? 'Ocultar el panel (Ctrl+Shift+E)' : 'Mostrar el panel (Ctrl+Shift+E)'} onClick={toggleSide} />
-          <TabBar />
+          <TabBar onReveal={() => setSide({ on: true, tab: 'folders' })} />
           <IconButton icon={Plus} label="Archivo nuevo (Ctrl+N)" onClick={() => newDoc()} />
           <span className="flex-1" />
           {d && <CompareMenu d={d} onPick={() => setPicking(true)} onHistory={() => setHistory(d)} />}
@@ -182,7 +185,10 @@ export function Editor(): JSX.Element {
         </div>
         {d && <Notice d={d} />}
         <div className="flex-1 min-h-0">
-          {cmp ? <CompareView c={cmp} /> : d ? <CodeView key={d.id} doc={d} focus={active} className="fade" /> : ready && (
+          {cmp ? <CompareView c={cmp} /> : d ? <CodeView key={d.id} doc={d} focus={active} className="fade" actions={[null,
+            { label: 'Buscar en las carpetas', hint: 'Ctrl+Shift+F', onClick: find },
+            { label: 'Ir a un método o título', hint: 'Ctrl+R', disabled: !hasSymbols(d.lang), onClick: () => setQuick('@') },
+            { label: 'Ordenar el formato', hint: 'Shift+Alt+F', disabled: !!d.readOnly || !lang(d.lang).format, onClick: () => format(d) }]} /> : ready && (
             <Empty icon={Code} title="Abrí un archivo o una carpeta" text="También podés arrastrarlos hasta acá. Con dos archivos abiertos, Ctrl+Alt+C los compara.">
               <Button icon={FolderPlus} onClick={() => { addFolders().then(() => setSide({ on: true, tab: 'folders' }), toastError) }}>Agregar carpeta</Button>
               <Button icon={ArrowsLeftRight} onClick={() => setPicking(true)}>Comparar archivos</Button>
@@ -210,7 +216,7 @@ export function Editor(): JSX.Element {
 
 // ── Pestañas ─────────────────────────────────────────────────────────────────
 
-function TabBar(): JSX.Element {
+function TabBar({ onReveal }: { onReveal: () => void }): JSX.Element {
   const bar = useRef<HTMLDivElement>(null)
   const dragged = useRef<string | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; items: (MenuAction | null)[] } | null>(null)
@@ -218,27 +224,20 @@ function TabBar(): JSX.Element {
   const names = ed.tabs.map(tabName)
   const onMenu = (e: React.MouseEvent, id: string): void => {
     e.preventDefault()
-    const d = ed.docs.get(id), cur = activeDoc()
-    const other = cur && cur.id !== id ? cur : previousDoc(id)
-    setMenu({ x: e.clientX, y: e.clientY, items: [
-      ...(d ? [{ label: other ? `Comparar con ${other.name}` : 'Comparar', icon: ArrowsLeftRight, disabled: !other, onClick: () => { if (other) compare(other.id, id) } }, null] : []),
-      { label: 'Cerrar', icon: X, hint: 'Ctrl+W', onClick: () => void closeTab(id) },
-      { label: 'Cerrar las demás', disabled: ed.tabs.length < 2, onClick: () => void closeMany(ed.tabs.filter((x) => x !== id)) },
-      { label: 'Cerrar las de la derecha', disabled: ed.tabs.indexOf(id) === ed.tabs.length - 1, onClick: () => void closeMany(ed.tabs.slice(ed.tabs.indexOf(id) + 1)) },
-      ...(d?.path ? [null, { label: 'Copiar la ruta', icon: Copy, onClick: () => { navigator.clipboard.writeText(d.path!).then(() => toast('Ruta copiada'), toastError) } }, { label: 'Mostrar en el Explorador', icon: FolderOpen, onClick: () => { call('editor:reveal', d.path).catch(toastError) } }] : []),
-    ] })
+    setMenu({ x: e.clientX, y: e.clientY, items: docMenu(id, 'tab', onReveal) })
   }
   return (
     <div ref={bar} role="tablist" aria-label="Archivos abiertos" onWheel={(e) => { e.currentTarget.scrollLeft += e.deltaY }} className="flex items-center gap-0.5 min-w-0 overflow-x-auto [&::-webkit-scrollbar]:hidden">
       {ed.tabs.map((id, i) => {
         const d = ed.docs.get(id), on = id === ed.active, name = names[i]!
+        if (ed.renaming?.id === id && ed.renaming.where === 'tab') return <NameInput key={id} value={name} label="Nombre nuevo" className="h-7.5! w-48! shrink-0" onDone={(v) => finishRename(id, v)} />
         const twin = d?.path && names.indexOf(name) !== names.lastIndexOf(name) ? baseName(dirName(d.path)) : ''
         return (
           <div key={id} role="tab" aria-selected={on} tabIndex={-1} title={d?.path ?? name} draggable
             onDragStart={(e) => { dragged.current = id; e.dataTransfer.effectAllowed = 'move' }} onDragEnter={() => { if (dragged.current) moveTab(dragged.current, id) }} onDragOver={(e) => { if (dragged.current) e.preventDefault() }} onDragEnd={() => { dragged.current = null }}
-            onPointerDown={(e) => { if (e.button === 0 && !(e.target as HTMLElement).closest('button')) activate(id) }} onAuxClick={(e) => { if (e.button === 1) void closeTab(id) }} onContextMenu={(e) => onMenu(e, id)}
+            onPointerDown={(e) => { if (e.button === 0 && !(e.target as HTMLElement).closest('button')) activate(id) }} onDoubleClick={() => { if (d && !d.readOnly && !d.gone) startRename(id) }} onAuxClick={(e) => { if (e.button === 1) void closeTab(id) }} onContextMenu={(e) => onMenu(e, id)}
             className={cx('hover-row relative flex items-center gap-1.5 h-7.5 pl-2.5 pr-7 rounded-lg border max-w-56 shrink-0 text-[12.5px] transition-colors', on ? 'bg-well border-line text-ink' : 'border-transparent text-ink-3 hover:text-ink hover:bg-hover')}>
-            {!d && <ArrowsLeftRight size={12} className="shrink-0" />}
+            {d ? <FileIcon name={d.name} size={14} /> : <ArrowsLeftRight size={12} className="shrink-0" />}
             <span className={cx('truncate', d?.gone && 'line-through')}>{name}</span>
             {twin && <span className="truncate text-[11.5px] text-ink-3">{twin}</span>}
             {d?.dirty && <span aria-label="Sin guardar" className="line-info absolute right-3 w-1.5 h-1.5 rounded-full bg-ink-2" />}

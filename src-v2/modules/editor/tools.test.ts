@@ -1,6 +1,7 @@
 import { Text } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
 import { filterLines, sqlList } from './lines'
+import { badName, kindOf } from './names'
 import { symbols } from './symbols'
 
 const of = (lang: Parameters<typeof symbols>[1], t: string): string[] => symbols(Text.of(t.split('\n')), lang).map((s) => `${s.line} ${s.name}`)
@@ -16,6 +17,11 @@ describe('símbolos', () => {
     expect(of('markdown', '# Uno\n```\n# no\n```\n## Dos ##')).toEqual(['1 Uno', '5 Dos'])
     expect(of('text', 'class X')).toEqual([])
   })
+})
+it('nombres que Windows acepta y tipo de archivo', () => {
+  for (const ok of ['uno.cs', '.gitignore', 'ñandú (1).sql', 'console.txt', 'sin extension']) expect(badName(ok)).toBeNull()
+  for (const no of ['', '  ', 'a/b', 'a?.cs', 'uno.', 'uno ', 'CON', 'nul.txt', 'com1.cs']) expect(badName(no)).not.toBeNull()
+  expect(['a.CS', 'b.vb', 'x.config', '.gitignore', 'Leeme'].map(kindOf)).toEqual(['cs', 'code', 'xml', 'data', 'other'])
 })
 describe('líneas', () => {
   it('lista para SQL: números, textos y códigos con cero', () => {

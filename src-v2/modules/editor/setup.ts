@@ -88,7 +88,7 @@ export function createState(text: string, o: { lang: LangId; wrap: boolean; read
       Prec.high(keymap.of([
         { key: 'Ctrl-h', run: (v) => { openSearchPanel(v); setTimeout(() => v.dom.querySelector<HTMLInputElement>('.cm-search [name=replace]')?.select()); return true } },
         { key: 'Ctrl-g', run: gotoLine }, { key: 'Ctrl-Shift-d', run: copyLineDown }, { key: 'Ctrl-l', run: selectLine },
-        { key: 'Ctrl-F2', run: markLine }, { key: 'F2', run: (v) => goMark(v, 1), shift: (v) => goMark(v, -1) },
+        { key: 'Ctrl-F2', run: markLine }, { key: 'F4', run: (v) => goMark(v, 1), shift: (v) => goMark(v, -1) },
       ])),
       basicSetup, marks, keymap.of([indentWithTab]), search({ top: true }), EditorState.phrases.of(ES),
       Prec.high(syntaxHighlighting(COLORS)),

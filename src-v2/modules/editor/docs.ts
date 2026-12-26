@@ -58,6 +58,10 @@ export const ed = {
   recent: [] as string[],
   closed: [] as string[],
   folders: [] as string[],
+  /** Archivo abierto al que se le está cambiando el nombre, y dónde se escribe. */
+  renaming: null as { id: string; where: 'tab' | 'open' } | null,
+  /** Ruta que el árbol tiene que mostrar. */
+  reveal: null as string | null,
   autosave: true,
   wrap: false,
   ready: false,
@@ -347,14 +351,39 @@ export function setSide(c: Compare, side: 'a' | 'b', id: string): void {
 /** El otro archivo que más probablemente se quiera comparar: el último usado. */
 export const previousDoc = (id: string): Doc | undefined => { const p = ed.recent.find((x) => x !== id && ed.docs.has(x)); return p ? ed.docs.get(p) : undefined }
 
+export function startRename(id: string | null, where: 'tab' | 'open' = 'tab'): void { ed.renaming = id ? { id, where } : null; emit() }
+export function reveal(path: string | null): void { ed.reveal = path; emit() }
+export const inFolders = (p: string): boolean => ed.folders.some((f) => p.toLowerCase().startsWith(f.toLowerCase().replace(/\\?$/, '\\')))
+
+/** Cambia el nombre en el disco; si nunca se guardó, sólo el de la pestaña. */
+export async function renameDoc(d: Doc, name: string): Promise<void> {
+  if (d.path) {
+    clearTimeout(timers.get(d.id))
+    if (d.saving) await d.saving
+    const from = d.path, to = from.slice(0, from.length - baseName(from).length) + name
+    await call('editor:rename', from, to)
+    moved(from, to)
+    window.dispatchEvent(new Event('setto:files'))
+  } else { follow(d, name); persistSoon() }
+  touched(d)
+}
+/** Nombre nuevo; si cambió la extensión, también el lenguaje. */
+function follow(d: Doc, name: string): void {
+  const ext = (n: string): string => n.split('.').pop()!.toLowerCase(), other = ext(name) !== ext(d.name)
+  d.name = name
+  const id = other ? detect(name, d.state.doc.sliceString(0, 200)) : d.lang
+  if (id !== d.lang) setLang(d, id)
+}
+
 /** Renombrar o mover un archivo abierto: la pestaña sigue al archivo. */
 export function moved(from: string, to: string): void {
   for (const d of ed.docs.values()) {
     if (!d.path || !(samePath(d.path, from) || d.path.toLowerCase().startsWith(from.toLowerCase() + '\\'))) continue
     call('editor:watch-stop', d.path).catch(() => undefined)
-    d.path = to + d.path.slice(from.length); d.name = baseName(d.path); d.gone = false
+    d.path = to + d.path.slice(from.length); follow(d, baseName(d.path)); d.gone = false
     call('editor:watch-start', d.path).catch(() => undefined)
   }
+  ed.folders = ed.folders.map((f) => (samePath(f, from) || f.toLowerCase().startsWith(from.toLowerCase() + '\\') ? to + f.slice(from.length) : f))
   persistSoon(); emit()
 }
 
