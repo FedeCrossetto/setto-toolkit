@@ -6,7 +6,7 @@ export type ConnState = 'checking' | 'connected' | 'unconfigured' | 'error' | 'i
 
 export interface ConnStatus {
   state: ConnState
-  /** Human detail ("Conectado como fvazquez · 120 ms") or the short error. */
+  /** Human detail ("Conectado como ana · 120 ms") or the short error. */
   detail?: string
   latencyMs?: number
   /** epoch ms of the last finished check */

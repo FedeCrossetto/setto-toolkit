@@ -8,6 +8,8 @@ import {
 // de GitHub los toma por claves reales y bloquea el push.
 const FAKE_GH = ['ghp', 'abcdefghijklmnopqrstuvwxyz0123456789'].join('_')
 const FAKE_SK = ['sk', 'ant', 'api03', 'AbCdEfGhIjKlMnOpQrStUv'].join('-')
+// Sin mayúsculas ni números: sólo la reconoce el patrón, no la regla general de "parece al azar".
+const FAKE_SB = ['sb', 'secret', 'abcdefghijklmnopqrstuv'].join('_')
 
 describe('detectKind', () => {
   it.each([
@@ -38,6 +40,8 @@ describe('isSensitive', () => {
     expect(isSensitive('Server=db;User Id=sa;Password=Secreta123;')).toBe(true)
     expect(isSensitive(FAKE_GH)).toBe(true)
     expect(isSensitive(FAKE_SK)).toBe(true)
+    expect(isSensitive(FAKE_SB)).toBe(true)
+    expect(isSensitive(`SUPABASE_KEY=${FAKE_SB}`)).toBe(true)
     expect(isSensitive('eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijk')).toBe(true)
     expect(isSensitive('Xk9#mP2$vL7qW4!z')).toBe(true)
   })
@@ -56,6 +60,7 @@ describe('isSensitive', () => {
     expect(redactSecrets('Usuario: operador.caja • Clave: Secreta123\nAceptar')).toBe('Usuario: operador.caja • Clave: ••••••\nAceptar')
     expect(redactSecrets('Server=db;Password=abc;Database=x')).toBe('Server=db;Password=••••••;Database=x')
     expect(redactSecrets(`token ${FAKE_GH} ok`)).toBe('token •••••• ok')
+    expect(redactSecrets(`token ${FAKE_SB} ok`)).toBe('token •••••• ok')
     expect(redactSecrets('Mensaje 05142: Not connected')).toBe('Mensaje 05142: Not connected')
   })
   it('masks keeping a hint', () => {

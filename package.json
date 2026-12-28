@@ -105,7 +105,7 @@
     "ws": "^8.21.0"
   },
   "simple-git-hooks": {
-    "pre-commit": "npx lint-staged && npm run typecheck"
+    "pre-commit": "node scripts/check-secrets.mjs --staged && npx lint-staged && npm run typecheck"
   },
   "lint-staged": {
     "*.{ts,tsx}": "eslint --max-warnings=0"

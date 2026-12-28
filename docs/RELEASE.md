@@ -19,7 +19,7 @@ auto-actualizador (`electron-updater`, `build.publish` en `package.json`).
 4. **Commit** (`chore: release vX.Y.Z`) y push a `main`.
 5. **Tag**: `git tag vX.Y.Z && git push origin vX.Y.Z`. El push del tag `v*` dispara el workflow:
    `npm ci` → `npm run rebuild` (node-pty) → typecheck → tests → `electron-vite build` → chequeo de
-   que `out/main/main.js` no tenga JWT → `electron-builder --win --publish always`.
+   que `out/` no tenga claves (`scripts/check-secrets.mjs`) → `electron-builder --win --publish always`.
 6. **Revisar** la release en GitHub (se crea publicada, `releaseType: release`) y probar la
    actualización desde una instalación anterior (Ajustes → Acerca de → "Buscar actualizaciones").
 

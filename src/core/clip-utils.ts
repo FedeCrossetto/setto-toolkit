@@ -69,6 +69,7 @@ const SECRET_PATTERNS: RegExp[] = [
   /\bAKIA[0-9A-Z]{16}\b/,                                              // AWS
   /\b(ghp|gho|ghu|ghs|github_pat)_[A-Za-z0-9_]{20,}\b/,               // GitHub
   /\bsk-[A-Za-z0-9_-]{20,}\b/,                                         // OpenAI / Anthropic
+  /\bsb_secret_[A-Za-z0-9_-]{10,}/,                                    // Supabase
   /\bxox[abprs]-[A-Za-z0-9-]{10,}\b/,                                  // Slack
   /\bBearer\s+[A-Za-z0-9._~+/-]{20,}=*/,
   /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/,     // JWT
@@ -102,7 +103,7 @@ export function redactSecrets(text: string): string {
   return text
     .replace(/\b(password|pwd|passwd|contrase[ñn]a|clave)(\s*[=:]\s*)([^\s;,]+)/gi, '$1$2••••••')
     .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, '••••••')
-    .replace(/\b(AKIA[0-9A-Z]{16}|(?:ghp|gho|ghu|ghs|github_pat)_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,})\b/g, '••••••')
+    .replace(/\b(AKIA[0-9A-Z]{16}|(?:ghp|gho|ghu|ghs|github_pat)_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|sb_secret_[A-Za-z0-9_-]{10,}|xox[abprs]-[A-Za-z0-9-]{10,})\b/g, '••••••')
     .replace(/\b(Bearer\s+)[A-Za-z0-9._~+/-]{20,}=*/g, '$1••••••')
     .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, '••••••')
 }

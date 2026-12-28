@@ -5,7 +5,7 @@ import type { Credential } from './types'
 const c = (p: Partial<Credential> & { password?: string }): Credential => ({ id: p.nombre ?? 'x', nombre: '', usuario: '', hasPassword: true, orden: 0, password: 'secreto123', ...p } as Credential)
 
 const items = [
-  c({ id: '1', nombre: 'Jira Winsys', usuario: 'f.vazquez', url: 'https://jira.example.com', categoria: 'Trabajo' }),
+  c({ id: '1', nombre: 'Jira Trabajo', usuario: 'ana.perez', url: 'https://jira.example.com', categoria: 'Trabajo' }),
   c({ id: '2', nombre: 'Banco', usuario: 'fede', categoria: 'Personal', notas: 'pin jira' }),
   c({ id: '3', nombre: 'Árbol SQL', usuario: 'sa' }),
 ]
@@ -88,11 +88,11 @@ describe('rankCredentials by usage', () => {
 describe('logoDomain', () => {
   it('URL primero; si no, marca por nombre, correo o nombre.com', async () => {
     const { logoDomain } = await import('./data')
-    expect(logoDomain({ nombre: 'Lo que sea', url: 'https://jira.winsysgroup.com/x' })).toBe('jira.winsysgroup.com')
+    expect(logoDomain({ nombre: 'Lo que sea', url: 'https://jira.miempresa.com/x' })).toBe('jira.miempresa.com')
     expect(logoDomain({ nombre: 'AWS IAM User' })).toBe('aws.amazon.com')
-    expect(logoDomain({ nombre: 'Atlassian', usuario: 'f.vazquez@winsysgroup.com' })).toBe('atlassian.com')
+    expect(logoDomain({ nombre: 'Atlassian', usuario: 'ana.perez@miempresa.com' })).toBe('atlassian.com')
     expect(logoDomain({ nombre: 'Bamboo (SecSign ID)' })).toBe('bamboohr.com')
-    expect(logoDomain({ nombre: 'Mi email', usuario: 'f.vazquez@winsysgroup.com' })).toBe('winsysgroup.com')
+    expect(logoDomain({ nombre: 'Mi email', usuario: 'ana.perez@miempresa.com' })).toBe('miempresa.com')
     expect(logoDomain({ nombre: 'Banco Nación' })).toBe('bna.com.ar')
     expect(logoDomain({ nombre: 'portal.cliente.com.ar' })).toBe('portal.cliente.com.ar')
     expect(logoDomain({ nombre: 'Canva' })).toBe('canva.com')

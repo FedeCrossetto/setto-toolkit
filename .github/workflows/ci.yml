@@ -28,6 +28,9 @@ jobs:
         run: npm run rebuild
         continue-on-error: true  # node-pty is optional; skip if toolchain unavailable
 
+      - name: No secrets in the repo
+        run: node scripts/check-secrets.mjs --tracked
+
       - name: Lint
         run: npm run lint
 

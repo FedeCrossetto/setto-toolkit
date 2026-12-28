@@ -5,7 +5,7 @@ import {
   statusFromResult, statusFromHealth, missingTables, type SupabaseHealth,
 } from './helpers'
 
-const REF = 'kspheaodcktvgkwjexjr'
+const REF = 'abcdefghijklmnopqrst'
 
 function fakeJwt(payload: Record<string, unknown>): string {
   const enc = (o: unknown): string =>

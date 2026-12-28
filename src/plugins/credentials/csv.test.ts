@@ -23,13 +23,13 @@ describe('parseCredentialsCsv', () => {
   it('Bitwarden: skips non-login items and maps folder', () => {
     const csv = [
       'folder,favorite,type,name,notes,fields,reprompt,login_uri,login_username,login_password,login_totp',
-      'Trabajo,1,login,Jira,,,0,https://jira.example.com,f.vazquez,pw1,',
+      'Trabajo,1,login,Jira,,,0,https://jira.example.com,ana.perez,pw1,',
       ',,note,Nota segura,texto,,0,,,,',
     ].join('\n')
     const r = parseCredentialsCsv(csv)
     expect(r.format).toBe('bitwarden')
     expect(r.rows).toHaveLength(1)
-    expect(r.rows[0]).toMatchObject({ nombre: 'Jira', usuario: 'f.vazquez', password: 'pw1', categoria: 'Trabajo', url: 'https://jira.example.com' })
+    expect(r.rows[0]).toMatchObject({ nombre: 'Jira', usuario: 'ana.perez', password: 'pw1', categoria: 'Trabajo', url: 'https://jira.example.com' })
     expect(r.skipped).toBe(1)
   })
   it('1Password', () => {

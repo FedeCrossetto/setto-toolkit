@@ -16,6 +16,10 @@ dist-ssr
 
 gastos-supabase.local.json
 
+# Respaldos y claves guardadas de Setto
+*.settobackup
+*.vault
+
 # Seed SQL generado con datos personales
 supabase/seed/generated/
 

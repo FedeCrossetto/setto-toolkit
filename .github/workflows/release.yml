@@ -57,12 +57,7 @@ jobs:
           GITLAB_CLIENT_ID: ${{ secrets.OAUTH_GITLAB_CLIENT_ID }}
 
       - name: No secrets in the bundle
-        shell: bash
-        run: |
-          if grep -qE 'eyJ[A-Za-z0-9_-]{10,}\.eyJ' out/main/main.js; then
-            echo "::error::Hay un JWT embebido en out/main/main.js (¿una Service Role Key?)."
-            exit 1
-          fi
+        run: node scripts/check-secrets.mjs out
 
       - name: Package and publish
         run: npx electron-builder --win --publish always
