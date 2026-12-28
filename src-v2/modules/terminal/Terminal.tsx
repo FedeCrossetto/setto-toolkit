@@ -12,7 +12,7 @@ import { ContextMenu, Menu, type MenuAction } from '../../ui/popover'
 import { toast, toastError } from '../../ui/toast'
 import { Panel, pickFolder } from './Panel'
 import {
-  activate, background, close, closeOthers, current, focusTerm, insertPaths, label, memory, mounted, moveTab, open, refit, rename, restyle, send, setMemory, setVisible, shellLabel, start, tm,
+  activate, background, close, closeOthers, current, defaultShell, focusTerm, insertPaths, label, memory, mounted, moveTab, open, refit, rename, restyle, send, setMemory, setVisible, shellLabel, start, tm,
   useTerminals, type Term,
 } from './store'
 
@@ -104,7 +104,7 @@ export function Terminal(): JSX.Element {
           <Menu items={[
             ...tm.shells.map((s) => ({ label: s.label, icon: TerminalWindow, onClick: () => { open({ shell: s.cmd }) } })), null,
             { label: 'Elegir carpeta…', icon: FolderPlus, onClick: pickFolder },
-            ...(t && t.shell !== (memory.shell || 'powershell.exe') ? [null, { label: `Abrir siempre ${shellLabel(t.shell)}`, onClick: () => { setMemory({ shell: t.shell }); toast(`Las nuevas van a ser ${shellLabel(t.shell)}`) } }] : []),
+            ...(t && t.shell !== defaultShell() ? [null, { label: `Abrir siempre ${shellLabel(t.shell)}`, onClick: () => { setMemory({ shell: t.shell }); toast(`Las nuevas van a ser ${shellLabel(t.shell)}`) } }] : []),
           ]} trigger={(p) => <button {...p} type="button" aria-label="Elegir qué consola abrir" title="Elegir qué consola abrir" className="btn btn-ghost h-7! w-5! p-0! -ml-1"><CaretDown size={11} /></button>} />
           <span className="flex-1" />
           <IconButton icon={MagnifyingGlass} label="Buscar en la consola (Ctrl+F)" disabled={!t} onClick={find} />

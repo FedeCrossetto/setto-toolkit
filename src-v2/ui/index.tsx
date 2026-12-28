@@ -121,11 +121,12 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
   )
 }
 
+/** En px y no en unidades de espacio: en compacto la bolita se achicaba y quedaba corrida. */
 export function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }): JSX.Element {
   return (
     <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)}
-      className={cx('relative w-8 h-[19px] rounded-full shrink-0 transition-colors duration-200', on ? 'bg-ink' : 'bg-line-strong')}>
-      <span className={cx('absolute top-[2.5px] left-[2.5px] w-3.5 h-3.5 rounded-full bg-card shadow-sm transition-transform duration-200 ease-(--ease)', on && 'translate-x-[13px]')} />
+      className={cx('relative w-[32px] h-[18px] rounded-full shrink-0 transition-colors duration-200', on ? 'bg-ink' : 'bg-line-strong')}>
+      <span className={cx('absolute top-[2px] left-[2px] w-[14px] h-[14px] rounded-full bg-card shadow-sm transition-transform duration-200 ease-(--ease)', on && 'translate-x-[14px]')} />
     </button>
   )
 }

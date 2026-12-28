@@ -10,6 +10,9 @@ import { cx, Mark } from '../ui'
 import { useHidden } from '../ui/toast'
 import { MODULES } from './modules'
 
+const MAC = window.api.platform === 'darwin'
+/** Ancho de los botones de ventana de macOS con sus márgenes: no cambia con el tamaño de la app. */
+const LIGHTS = 'calc(84px / var(--zoom, 1))'
 const ITEM = 'relative w-full flex items-center gap-2.5 h-8.25 px-2.5 rounded-lg text-left transition-colors'
 
 export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }): JSX.Element {
@@ -24,12 +27,21 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
     return () => window.removeEventListener('setto2:passwords', load)
   }, [])
 
+  const toggle = <button type="button" onClick={onToggle} title={collapsed ? 'Mostrar la barra (Ctrl+B)' : 'Achicar la barra (Ctrl+B)'} aria-label={collapsed ? 'Mostrar la barra' : 'Achicar la barra'} className="no-drag btn btn-ghost btn-icon"><SidebarSimple size={16} /></button>
   return (
-    <aside style={{ width: `calc(var(--spacing) * ${collapsed ? 15 : 54})` }} className="shrink-0 flex flex-col bg-side border-r border-line overflow-hidden transition-[width] duration-300 ease-(--ease)">
-      <div className={cx('drag h-12 flex items-center shrink-0', collapsed ? 'justify-center' : 'pl-4 pr-2.5 gap-2.5')}>
-        {!collapsed && <><Mark size={32} /><span className="flex-1 text-[14px] font-semibold tracking-[-0.01em]">Setto</span></>}
-        <button type="button" onClick={onToggle} title={collapsed ? 'Mostrar la barra (Ctrl+B)' : 'Achicar la barra (Ctrl+B)'} aria-label={collapsed ? 'Mostrar la barra' : 'Achicar la barra'} className="no-drag btn btn-ghost btn-icon"><SidebarSimple size={16} /></button>
-      </div>
+    <aside style={{ width: collapsed && MAC ? LIGHTS : `calc(var(--spacing) * ${collapsed ? 15 : 54})` }} className="shrink-0 flex flex-col bg-side border-r border-line overflow-hidden transition-[width] duration-300 ease-(--ease)">
+      {/* En Mac ese lugar es de los botones de ventana, y el logo y el nombre ya están en el Dock y en el menú. */}
+      {MAC ? (
+        <>
+          <div className="drag h-12 flex items-center justify-end shrink-0 pr-2.5">{!collapsed && toggle}</div>
+          {collapsed && <div className="drag h-8 flex items-center justify-center shrink-0">{toggle}</div>}
+        </>
+      ) : (
+        <div className={cx('drag h-12 flex items-center shrink-0', collapsed ? 'justify-center' : 'pl-4 pr-2.5 gap-2.5')}>
+          {!collapsed && <><Mark size={32} /><span className="flex-1 text-[14px] font-semibold tracking-[-0.01em]">Setto</span></>}
+          {toggle}
+        </div>
+      )}
 
       <nav aria-label="Módulos" className="px-2.5 pt-2 flex flex-col gap-0.5 shrink-0">
         <Label collapsed={collapsed}>Espacio</Label>

@@ -12,7 +12,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "postinstall": "simple-git-hooks || true",
+    "postinstall": "node scripts/fix-node-pty.mjs && simple-git-hooks || true",
     "icons:build": "node scripts/generate-app-icon.mjs",
     "supabase:seed": "node scripts/seed-supabase-from-local.mjs",
     "supabase:seed:sql": "node scripts/generate-supabase-seed-sql.mjs",

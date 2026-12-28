@@ -40,6 +40,16 @@ it('rutas', () => {
   expect(quotePath('C:\\a\\c.txt')).toBe('C:\\a\\c.txt')
 })
 
+it('rutas de Mac y Linux', () => {
+  expect(cleanPath('/Users/yo/app/')).toBe('/Users/yo/app')
+  expect(cleanPath('/')).toBe('/')
+  expect(cleanPath('//equipo/datos')).toBe('\\\\equipo\\datos')
+  expect(cdCommand('/bin/zsh', "/Users/yo/d'x")).toBe("cd '/Users/yo/d'\\''x'")
+  expect(cdCommand('/usr/local/bin/pwsh', '/a b')).toBe("Set-Location -LiteralPath '/a b'")
+  expect(quotePath('/Users/yo/a.txt')).toBe('/Users/yo/a.txt')
+  expect(quotePath('/Users/yo/a $b')).toBe("'/Users/yo/a $b'")
+})
+
 it('buscar en la pantalla', () => {
   expect(findIn(['Error uno', 'ok', 'error Error'], 'error')).toEqual([{ row: 0, col: 0 }, { row: 2, col: 0 }, { row: 2, col: 6 }])
   expect(findIn(['x'], '')).toEqual([])

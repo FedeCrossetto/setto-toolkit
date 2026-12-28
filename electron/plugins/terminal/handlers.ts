@@ -8,7 +8,7 @@ import fs from 'fs'
 import path from 'path'
 import { registerHandler } from '../../core/ipc-handler'
 import { logger } from '../../core/logger'
-import { folderScripts, installedShells, tracked } from './shell'
+import { folderScripts, installedShells, tracked, unixShell } from './shell'
 
 const SESSIONS_FILE = 'terminal-sessions.json'
 const PREFS_FILE    = 'terminal-prefs.json'
@@ -27,7 +27,7 @@ function getDefaultShell(): string {
   if (process.platform === 'win32') {
     return process.env['COMSPEC'] || 'cmd.exe'
   }
-  return process.env['SHELL'] || '/bin/bash'
+  return unixShell()
 }
 
 // ── Runtime session state (not persisted) ──────────────────────────────────────
@@ -136,7 +136,7 @@ export const handlers: PluginHandlers = {
       const shell = rawShell
       // Una carpeta recordada pudo borrarse o estar en una unidad que no está conectada.
       const cwd    = opts.cwd && fs.existsSync(opts.cwd) ? opts.cwd : os.homedir()
-      const spawn  = opts.track ? tracked(shell, process.env) : { args: [], env: process.env as Record<string, string> }
+      const spawn  = opts.track ? tracked(shell, process.env, app.getPath('userData')) : { args: [], env: process.env as Record<string, string> }
       const cols   = opts.cols  ?? 120
       const rows   = opts.rows  ?? 30
 

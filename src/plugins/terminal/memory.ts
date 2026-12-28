@@ -15,8 +15,9 @@ export const memorable = (cmd: string): boolean => {
 }
 
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
-/** Rutas de Windows iguales escritas distinto: barras, mayúsculas, barra final. */
+/** Rutas iguales escritas distinto: barra final y, en Windows, barras y mayúsculas. */
 export const cleanPath = (p: string): string => {
+  if (/^\s*\/(?!\/)/.test(p)) return p.trim().replace(/\/+$/, '') || '/'
   const w = p.trim().replace(/\//g, '\\')
   return /^[a-z]:\\?$/i.test(w) ? `${w[0]!.toUpperCase()}:\\` : w.replace(/\\+$/, '').replace(/^[a-z]:/, (d) => d.toUpperCase())
 }
@@ -41,15 +42,20 @@ export const togglePin = (list: Used[], text: string, now: number): Used[] =>
 
 export const forget = (list: Used[], text: string): Used[] => list.filter((x) => !same(x.text, text))
 
+/** bash, zsh y parecidas (pwsh no). */
+export const isPosixShell = (shell: string): boolean => /(^|[\\/])(ba|z|fi|da|k)?sh(\.exe)?$/i.test(shell)
+
+const single = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`
+
 /** `cd` a una carpeta según la consola, con la ruta entre comillas seguras. */
 export function cdCommand(shell: string, dir: string): string {
   if (/cmd(\.exe)?$/i.test(shell)) return `cd /d "${dir}"`
-  if (/bash(\.exe)?$/i.test(shell)) return `cd '${dir.replace(/\\/g, '/').replace(/'/g, `'\\''`)}'`
+  if (isPosixShell(shell)) return `cd ${single(dir.startsWith('/') ? dir : dir.replace(/\\/g, '/'))}`
   return `Set-Location -LiteralPath '${dir.replace(/'/g, "''")}'`
 }
 
 /** Ruta lista para pegar en la línea de comandos. */
-export const quotePath = (p: string): string => (/[\s'&()[\]{};,^%$@`]/.test(p) ? `"${p}"` : p)
+export const quotePath = (p: string): string => p.startsWith('/') ? (/[^\w@%+=:,./-]/.test(p) ? single(p) : p) : (/[\s'&()[\]{};,^%$@`]/.test(p) ? `"${p}"` : p)
 
 /** Coincidencias en las líneas de la pantalla, sin distinguir mayúsculas. */
 export function findIn(lines: string[], term: string): { row: number; col: number }[] {

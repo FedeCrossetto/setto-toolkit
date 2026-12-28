@@ -156,11 +156,11 @@ export function play(s: Sound): void {
   } catch { /* sin salida de audio */ }
 }
 
-/** Clic al apretar y al soltar un botón, una pestaña o un interruptor. Las listas y el texto no suenan. */
+/** Clic al apretar y al soltar un botón, una pestaña o un interruptor. Las listas, el texto y los módulos de la barra lateral no suenan. */
 export function clickSounds(): () => void {
   let held = false
   const down = (e: PointerEvent): void => {
-    const el = e.button === 0 && (e.target as Element).closest?.('.btn, nav button, [role=tab], [role=switch], [role=menuitem], [role=option], [role=radio]')
+    const el = e.button === 0 && (e.target as Element).closest?.('.btn, main nav button, [role=tab], [role=switch], [role=menuitem], [role=option], [role=radio]')
     held = !!el && !el.hasAttribute('disabled')
     if (held) play('press')
   }

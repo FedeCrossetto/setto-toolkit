@@ -91,6 +91,7 @@ export function applyLook(): void {
   el.dataset['theme'] = dark ? look.dark : look.light
   el.style.setProperty('--ui-font', UI_FONTS.find((f) => f.id === look.uiFont)!.css)
   el.style.setProperty('--code-font', CODE_FONTS.find((f) => f.id === look.codeFont)!.css)
+  el.style.setProperty('--zoom', String(look.scale / 100))
   el.style.setProperty('--code-size', `${look.code}px`)
   el.style.setProperty('--code-line', `${codeLine(look.code)}px`)
   try {

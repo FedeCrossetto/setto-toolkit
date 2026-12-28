@@ -3,7 +3,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { Terminal as XTerm, type ITheme } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
-import { cdCommand, cleanPath, forget, memorable, quotePath, rank, remember, togglePin, type Used } from '../../../src/plugins/terminal/memory'
+import { cdCommand, cleanPath, forget, isPosixShell, memorable, quotePath, rank, remember, togglePin, type Used } from '../../../src/plugins/terminal/memory'
 import { TERMINAL_THEMES } from '../../../src/plugins/terminal/themes'
 import { call, errText } from '../../lib/ipc'
 import { isDark } from '../../lib/look'
@@ -34,7 +34,8 @@ interface Memory { folders: Used[]; commands: Used[]; learn: boolean; dark: bool
 const MEMORY = 'setto2:terminal'
 const ACTIVE = 'setto2:terminal-active'
 const LONG_MS = 10_000
-const HOME = /^[a-z]:\\users\\[^\\]+$/i
+const HOME = /^([a-z]:\\users\\[^\\]+|\/(users|home)\/[^/]+|\/root)$/i
+const WIN = window.api.platform === 'win32'
 
 function load(): Memory {
   // Claude tenía su botón en la terminal clásica: acá arranca como un comando fijado más.
@@ -48,7 +49,7 @@ function load(): Memory {
   } catch { return base }
 }
 
-export const tm = { list: [] as Term[], active: null as string | null, ready: false, visible: false, shells: [{ label: 'PowerShell', cmd: 'powershell.exe' }] as Shell[], scripts: [] as string[] }
+export const tm = { list: [] as Term[], active: null as string | null, ready: false, visible: false, shells: [WIN ? { label: 'PowerShell', cmd: 'powershell.exe' } : { label: 'bash', cmd: '/bin/bash' }] as Shell[], scripts: [] as string[] }
 export let memory = load()
 
 let version = 0
@@ -67,8 +68,12 @@ export const topFolders = (): Used[] => rank(memory.folders, Date.now())
 export const topCommands = (cwd: string): Used[] => rank(memory.commands, Date.now(), cwd)
 
 export const current = (): Term | undefined => tm.list.find((t) => t.id === tm.active)
-export const baseName = (p: string): string => p.split('\\').filter(Boolean).pop() ?? p
+export const baseName = (p: string): string => p.split(/[\\/]/).filter(Boolean).pop() ?? p
 export const shellLabel = (cmd: string): string => tm.shells.find((s) => s.cmd.toLowerCase() === cmd.toLowerCase())?.label ?? baseName(cmd).replace(/\.exe$/i, '')
+/** Guardada en otro sistema (un respaldo de Windows abierto en Mac, o al revés): acá no existe. */
+const foreign = (shell: string): boolean => (WIN ? shell.startsWith('/') : /\.exe$/i.test(shell))
+/** La que eligió el usuario o, si no, la primera de este equipo. */
+export const defaultShell = (): string => (memory.shell && !foreign(memory.shell) ? memory.shell : tm.shells[0]!.cmd)
 const plain = (t: Term): string => t.name || (!t.cwd || HOME.test(t.cwd) ? shellLabel(t.shell) : baseName(t.cwd))
 /** El nombre que le puso el usuario, la carpeta o la consola; numerado si se repite. */
 export function label(t: Term): string {
@@ -182,7 +187,7 @@ function onPrompt(t: Term, dir: string): void {
     if (t.news) toast(`Terminó ${t.last ? `«${t.last.slice(0, 40)}»` : 'un comando'} en ${label(t)}`, 'ok', { ms: 6000 })
   }
   t.tracked = true; t.busy = false
-  if (/^([a-z]:|\\\\)/i.test(dir.replace(/\//g, '\\'))) {
+  if (WIN ? /^([a-z]:|\\\\)/i.test(dir.replace(/\//g, '\\')) : dir.startsWith('/')) {
     const cwd = cleanPath(dir)
     if (cwd !== t.cwd) {
       t.cwd = cwd
@@ -240,7 +245,7 @@ function onExit(sid: string, code: number | null): void {
 
 export function open(o: { cwd?: string; shell?: string; text?: string; submit?: boolean } = {}): Term {
   const cur = current()
-  const t = make(o.shell ?? (memory.shell || 'powershell.exe'), cleanPath(o.cwd ?? cur?.cwd ?? ''))
+  const t = make(o.shell ?? defaultShell(), cleanPath(o.cwd ?? cur?.cwd ?? ''))
   if (o.text) t.queue.push({ text: o.text, submit: o.submit !== false })
   tm.list.splice(cur ? tm.list.indexOf(cur) + 1 : tm.list.length, 0, t)
   if (o.cwd && !HOME.test(t.cwd)) setMemory({ folders: remember(memory.folders, t.cwd, Date.now()) })
@@ -295,8 +300,8 @@ export function rename(t: Term, name: string): void { t.name = name.trim(); emit
 
 function write(t: Term, text: string, submit: boolean): void {
   if (!t.sid) return
-  // Borra lo que haya a medio escribir (Fin y Ctrl+Inicio; en bash, Ctrl+U).
-  const clear = /bash/i.test(t.shell) ? '\x05\x15' : '\x1b[F\x1b[1;5H'
+  // Borra lo que haya a medio escribir (Fin y Ctrl+Inicio; en bash y zsh, Ctrl+U).
+  const clear = isPosixShell(t.shell) ? '\x05\x15' : '\x1b[F\x1b[1;5H'
   if (submit) { t.busy = t.tracked; t.since = Date.now(); t.last = '' }
   window.api.send('terminal:input', { sessionId: t.sid, data: clear + text + (submit ? '\r' : '') })
   t.x.scrollToBottom()
@@ -352,7 +357,7 @@ export function start(): Promise<void> {
     const [shells, saved] = await Promise.all([call<Shell[]>('terminal:shells').catch(() => tm.shells), call<{ shell: string; name?: string; cwd?: string }[]>('terminal:startup-get').catch(() => [])])
     tm.shells = shells
     const at = Number(localStorage.getItem(ACTIVE)) || 0
-    const back = saved.slice(0, 20).map((s) => make(s.shell || 'powershell.exe', cleanPath(s.cwd ?? ''), s.name))
+    const back = saved.slice(0, 20).map((s) => (s.shell && !foreign(s.shell) ? make(s.shell, cleanPath(s.cwd ?? ''), s.name) : make(defaultShell(), '', s.name)))
     tm.list = [...back, ...tm.list]
     tm.ready = true
     if (!tm.active && !tm.list.length) open()

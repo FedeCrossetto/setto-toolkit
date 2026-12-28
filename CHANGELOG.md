@@ -10,6 +10,10 @@ Novedades de Setto por versión. Lo lee Ajustes → Acerca de → "Ver novedades
 - Editor: en el árbol se puede duplicar, cortar, copiar, pegar, arrastrar para mover y borrar con Supr. También se maneja con las flechas.
 - Editor: clic derecho sobre el código para cortar, copiar, pegar, buscar o comentar, y sobre la lista de abiertos.
 - Editor: «Mostrar en el árbol» ubica el archivo de una pestaña, y «Cerrar las guardadas» cierra todo lo que no tiene cambios.
+- Terminal: funciona en Mac. Abre la consola del sistema (zsh) y recuerda carpetas y comandos como en Windows.
+- Cambiar de módulo desde la barra lateral ya no hace ruido.
+- En Mac, la barra lateral les deja el lugar a los botones de la ventana y ya no repite el logo, que está en el Dock.
+- Los interruptores de Ajustes se ven centrados también en modo compacto.
 
 ## 3.4.0 (sin publicar)
 

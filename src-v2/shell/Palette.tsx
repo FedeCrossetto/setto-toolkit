@@ -107,7 +107,7 @@ function Panel({ onClose }: { onClose: () => void }): JSX.Element {
       out.push({ id: `g-${x.id}`, group: 'Gastos', label: x.nombre, detail: x.categoria, hint: 'Cargar pago', icon: Wallet, run: () => go('expenses', 'pay', x.id) })
     }
     for (const x of dirs.filter((y) => hit(y.text)).slice(0, 4)) {
-      out.push({ id: `t-${x.text}`, group: 'Terminal', label: x.text.split('\\').pop() || x.text, detail: x.text, hint: 'Abrir consola', icon: TerminalWindow, run: () => go('terminal', 'open-here', x.text) })
+      out.push({ id: `t-${x.text}`, group: 'Terminal', label: x.text.split(/[\\/]/).pop() || x.text, detail: x.text, hint: 'Abrir consola', icon: TerminalWindow, run: () => go('terminal', 'open-here', x.text) })
     }
     for (const f of queries.filter((x) => hit(`${x.title} ${x.sql}`)).slice(0, 5)) {
       out.push({ id: `q-${f.id}`, group: 'Consultas', label: f.title, detail: f.sql.replace(/\s+/g, ' ').slice(0, 90), icon: Database, run: () => go('sql', 'open-query', f) })

@@ -231,6 +231,8 @@ function createWindow(): void {
     minHeight: 600,
     frame: false,
     titleBarStyle: 'hidden',
+    // Botones de macOS: la barra lateral de la v2 les deja el lugar (LIGHTS en src-v2/shell/Sidebar.tsx).
+    ...(process.platform === 'darwin' && !CLASSIC_UI ? { trafficLightPosition: { x: 12, y: 14 } } : {}),
     // Neutro claro: evita filtrado azulado en bordes con tema light; el contenido oscuro cubre en dark.
     backgroundColor: '#F4F4F5', // igual al fondo de la pantalla de apertura (index.html)
     ...micaWindowOptions(micaActive(settingsRef)),   // Windows 11: fondo Mica (core/mica.ts)
