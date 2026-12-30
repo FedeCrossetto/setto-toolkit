@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowSquareOut, ArrowsClockwise, ClockCounterClockwise, Copy, DotsThree, Export, Key, Lock, LockOpen, PencilSimple, Plus, ShieldWarning, Star, Trash, User, Copy as Dup } from '@phosphor-icons/react'
+import { ArrowSquareOut, ArrowsClockwise, ClockCounterClockwise, CloudArrowDown, CloudWarning, Copy, Desktop, DotsThree, Export, Key, Lock, LockOpen, PencilSimple, Plus, ShieldWarning, Star, Trash, User, Copy as Dup } from '@phosphor-icons/react'
 import { absoluteUrl, credentialsApi, displayHost, filterCredentials, loadCredentialList, loadLocalCredentialList } from '../../../src/plugins/credentials/data'
 import { syncView } from '../../../src/plugins/credentials/local-mode'
 import { sortCredentialsBy, SORT_LABELS, type CredentialSort } from '../../../src/plugins/credentials/usage'
-import type { Credential, CredentialsListResult, LockStatus, PasswordAudit } from '../../../src/plugins/credentials/types'
+import type { Credential, CredentialsListResult, E2EStatus, LockStatus, PasswordAudit } from '../../../src/plugins/credentials/types'
 import { ago, plural } from '../../lib/format'
 import { clearIntent, useNav } from '../../lib/nav'
 import { at, Button, Chip, Empty, IconButton, PageHeader, SearchInput, Stat, Tabs } from '../../ui'
@@ -14,6 +14,8 @@ import { copySecret } from './copy'
 import { Editor } from './Editor'
 import { Logo } from './Logo'
 import { askPin, PinSettings } from './Pin'
+import { resolveConflict } from './sync'
+import { SyncDialog } from './SyncDialog'
 
 type Filter = 'all' | 'fav' | 'weak' | 'reused'
 const SORT_KEY = 'setto2:passwords-sort'
@@ -32,6 +34,7 @@ export function Passwords(): JSX.Element {
   const [editing, setEditing] = useState<{ item: Credential | null } | null>(null)
   const [pinOpen, setPinOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [unlock, setUnlock] = useState<{ open: boolean; status: E2EStatus } | null>(null)
 
   const loadLocal = useCallback(() => {
     loadLocalCredentialList().then(setData, toastError)
@@ -84,7 +87,17 @@ export function Passwords(): JSX.Element {
     } catch (e) { toastError(e) }
   }
 
-  const state = data && syncView(data, ago)
+  const settle = (c: Credential, choice: 'local' | 'remote'): void => {
+    resolveConflict(c.id, choice).then(() => toast(choice === 'local' ? `${c.nombre}: queda la de esta PC` : `${c.nombre}: queda la de la otra PC`, 'ok', choice === 'local' ? {}
+      : { ms: 8000, action: { label: 'Deshacer', run: () => { resolveConflict(c.id, 'undo').catch(toastError) } } }), toastError)
+  }
+  const askMaster = (): void => { credentialsApi.e2eStatus().then((status) => { if (status.state === 'locked') setUnlock({ open: true, status }); else void sync() }, toastError) }
+  const waiting = items.filter((c) => c.e2e === 'remote').length
+  const conflicts = items.filter((c) => c.e2e === 'conflict').length
+
+  const view = data && syncView(data, ago)
+  // «Sincronizado» a secas hacía creer que las contraseñas también viajan.
+  const state = view?.kind === 'synced' && items.length > 0 && !items.some((c) => c.e2e) ? { text: 'Lista sincronizada', sub: 'Las contraseñas quedan en esta PC' } : view
   return (
     <div className="h-full flex flex-col gap-3 p-5">
       <PageHeader title="Claves" subtitle={state ? [state.text, state.sub].filter(Boolean).join(' · ') : 'Cargando…'}>
@@ -99,6 +112,17 @@ export function Passwords(): JSX.Element {
         ]} />
         <Button variant="primary" icon={Plus} onClick={() => setEditing({ item: null })}>Nueva clave</Button>
       </PageHeader>
+
+      {(waiting > 0 || conflicts > 0) && (
+        <div role="status" className="rise card shrink-0 flex items-center gap-2.5 pl-3.5 pr-2 py-2 min-h-12">
+          {conflicts > 0 ? <CloudWarning size={16} className="text-amber shrink-0" /> : <CloudArrowDown size={16} className="text-ink-2 shrink-0" />}
+          <span className="flex-1">{[
+            waiting && `${plural(waiting, 'contraseña guardada', 'contraseñas guardadas')} desde otra computadora.`,
+            conflicts && `${plural(conflicts, 'clave tiene', 'claves tienen')} otra contraseña en tu otra PC: elegí cuál queda en el menú ⋯ de su fila.`,
+          ].filter(Boolean).join(' ')}</span>
+          {waiting > 0 && <Button variant="primary" onClick={askMaster}>Traerlas…</Button>}
+        </div>
+      )}
 
       <section className="rise card p-3 flex flex-col gap-3 shrink-0" style={at(2)}>
         <Tabs label="Filtrar claves" value={filter} onChange={setFilter} items={[{ id: 'all', label: 'Todas' }, { id: 'fav', label: 'Favoritas' }, { id: 'weak', label: 'Débiles' }, { id: 'reused', label: 'Repetidas' }]} />
@@ -148,6 +172,10 @@ export function Passwords(): JSX.Element {
                         </span>
                         <IconButton icon={Copy} label="Copiar contraseña" disabled={!c.hasPassword} onClick={() => void copySecret(c, 'password')} />
                         <Menu trigger={(p) => <button type="button" aria-label={`Más acciones de ${c.nombre}`} className="btn btn-ghost btn-icon" {...p}><DotsThree size={16} weight="bold" /></button>} items={[
+                          ...(c.e2e === 'conflict' ? [
+                            { label: 'Dejar la de esta PC', icon: Desktop, onClick: () => settle(c, 'local') },
+                            { label: 'Usar la de la otra PC', icon: CloudArrowDown, onClick: () => settle(c, 'remote') }, null,
+                          ] : []),
                           { label: favs.has(c.id) ? 'Quitar de favoritas' : 'Marcar como favorita', icon: Star, onClick: () => toggleFav(c) },
                           ...(c.url ? [{ label: `Abrir ${displayHost(c.url)}`, icon: ArrowSquareOut, onClick: () => { window.open(absoluteUrl(c.url!), '_blank', 'noopener') } }] : []),
                           { label: 'Editar', icon: PencilSimple, onClick: () => setEditing({ item: c }) },
@@ -166,6 +194,7 @@ export function Passwords(): JSX.Element {
       </section>
 
       <Editor open={!!editing} item={editing?.item ?? null} items={items} onClose={() => setEditing(null)} onSaved={() => { void sync(); window.dispatchEvent(new Event('setto2:passwords')) }} />
+      <SyncDialog open={!!unlock?.open} status={unlock?.status ?? null} onClose={() => setUnlock((u) => u && { ...u, open: false })} onStatus={(status) => setUnlock((u) => u && { ...u, status })} />
       <PinSettings open={pinOpen} status={lock} onClose={() => setPinOpen(false)} onSaved={setLock} />
     </div>
   )
@@ -173,6 +202,7 @@ export function Passwords(): JSX.Element {
 
 function Status({ c, weak, reused }: { c: Credential; weak: boolean; reused: boolean }): JSX.Element {
   if (c.e2e === 'conflict') return <Chip tone="red" dot>Conflicto</Chip>
+  if (c.e2e === 'remote' && !c.hasPassword) return <Chip dot>En la nube</Chip>
   if (!c.hasPassword) return <Chip dot>Sin contraseña</Chip>
   if (weak) return <Chip tone="red" dot>Débil</Chip>
   if (reused) return <Chip tone="amber" dot>Repetida</Chip>

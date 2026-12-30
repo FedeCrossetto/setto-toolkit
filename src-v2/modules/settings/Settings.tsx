@@ -9,6 +9,7 @@ import { Select } from '../../ui/popover'
 import { toast, toastError } from '../../ui/toast'
 import { Backup } from './Backup'
 import { Shortcuts } from './Shortcuts'
+import { Sync } from './Sync'
 
 export function Settings(): JSX.Element {
   const look = useLook()
@@ -58,6 +59,7 @@ export function Settings(): JSX.Element {
 
       <Desktop />
       <Shortcuts />
+      <Sync />
       <Backup />
       {version && <p className="text-center text-[12px] text-ink-3">Setto {version}</p>}
     </div>

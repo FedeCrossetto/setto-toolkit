@@ -14,6 +14,8 @@ Novedades de Setto por versión. Lo lee Ajustes → Acerca de → "Ver novedades
 - Cambiar de módulo desde la barra lateral ya no hace ruido.
 - En Mac, la barra lateral les deja el lugar a los botones de la ventana y ya no repite el logo, que está en el Dock.
 - Los interruptores de Ajustes se ven centrados también en modo compacto.
+- Ajustes → Sincronización: notas, textos guardados y contraseñas en todas tus computadoras, con tu propio Supabase. Las contraseñas viajan cifradas con una contraseña maestra que sólo sabés vos; las notas y los textos, sin cifrar.
+- Claves: avisa si hay contraseñas guardadas desde otra computadora y, si una quedó distinta en las dos, deja elegir cuál vale.
 - Portapapeles: las claves secretas de Supabase se tapan y no se guardan, como las demás.
 
 ## 3.4.0 (sin publicar)

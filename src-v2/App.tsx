@@ -14,6 +14,7 @@ import { ConfirmHost } from './ui/modal'
 import { useDueAlarm } from './modules/expenses/reminders'
 import { useReminderAlarm } from './modules/notes/reminders'
 import { PinHost } from './modules/passwords/Pin'
+import { usePasswordSync } from './modules/passwords/sync'
 import { toast, toastError, ToastHost } from './ui/toast'
 import { Boundary } from './shell/Boundary'
 
@@ -35,6 +36,7 @@ export function App(): JSX.Element {
   const { module } = useNav()
   useReminderAlarm()
   useDueAlarm()
+  usePasswordSync()
   const { motion } = useLook()
   useEffect(clickSounds, [])
   useEffect(sizeShortcuts, [])

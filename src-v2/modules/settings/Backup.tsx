@@ -24,7 +24,7 @@ export function Backup(): JSX.Element {
   const auto = info?.auto
   const now = (): void => { call<{ ok: boolean; error?: string }>('backup:auto-run').then((r) => { toast(r.ok ? 'Respaldo guardado' : r.error ?? 'No se pudo guardar', r.ok ? 'ok' : 'error'); load() }, toastError) }
   return (
-    <Section title="Respaldo" i={5}>
+    <Section title="Respaldo" i={6}>
       <Row title="Guardar un respaldo" text={`Claves, notas, consultas y ajustes en un archivo cifrado${info?.dataMB ? ` (${info.dataMB} MB)` : ''}.`}>
         <Button onClick={() => setOpen('export')}>Guardar…</Button>
       </Row>
