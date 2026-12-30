@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildConnectionString, buildSqlcmd, csValue, validateDraft, type SqlProfileDraft } from './sql'
+import { buildConnectionString, buildSqlcmd, csValue, parseConnectionString, serverTarget, type SqlProfileDraft, validateDraft } from './sql'
 
 const base: SqlProfileDraft = { name: 'Local', server: 'CROSSETTO\\MSSQLSERVER02', database: 'wgdb_000', auth: 'sql', user: 'sa', tag: '', trustCert: true }
 
@@ -39,5 +39,22 @@ describe('validateDraft', () => {
     expect(validateDraft(base, true)).toEqual({})
     expect(validateDraft({ ...base, auth: 'windows', user: '' }, false)).toEqual({})
     expect(Object.keys(validateDraft({ ...base, name: ' ', server: 'host db' }, true))).toEqual(['name', 'server'])
+  })
+})
+
+describe('conectarse sin SqlClient', () => {
+  it('lee la cadena que arma buildConnectionString, con cualquier contraseña', () => {
+    for (const secret of ['simple', 'a;b="c"\'d', ' con espacios ', '=;"";=']) {
+      const cs = buildConnectionString({ server: 'HOST\\INST', database: 'mi;base', auth: 'sql', user: 'u=1', trustCert: true }, secret, { timeoutSec: 8, appName: 'Setto' })
+      expect(parseConnectionString(cs)).toEqual({ server: 'HOST\\INST', database: 'mi;base', user: 'u=1', password: secret, windowsAuth: false, trustCert: true, timeoutSec: 8, appName: 'Setto' })
+    }
+    expect(parseConnectionString(buildConnectionString({ server: 'h', database: '', auth: 'windows', user: '', trustCert: false }, null))).toMatchObject({ windowsAuth: true, trustCert: false, password: '' })
+  })
+  it('separa host, puerto e instancia', () => {
+    expect(serverTarget('10.0.0.5,1500')).toEqual({ host: '10.0.0.5', port: 1500 })
+    expect(serverTarget('tcp:HOST\\INST')).toEqual({ host: 'HOST', instance: 'INST' })
+    expect(serverTarget('HOST\\INST,1500')).toEqual({ host: 'HOST', port: 1500 })
+    expect(serverTarget('.')).toEqual({ host: 'localhost' })
+    expect(serverTarget('(local)\\MSSQLSERVER')).toEqual({ host: 'localhost' })
   })
 })

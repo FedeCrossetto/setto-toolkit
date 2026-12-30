@@ -11,7 +11,7 @@ import { ConnColorPicker } from './ConnColor'
 const EMPTY: SqlProfileDraft = { name: '', server: '', database: '', auth: 'sql', user: '', tag: '', trustCert: true }
 const AUTH: { id: SqlAuth; label: string; hint: string }[] = [
   { id: 'sql', label: 'SQL Server', hint: 'Usuario y contraseña' },
-  { id: 'windows', label: 'Windows', hint: 'Tu sesión de Windows' },
+  { id: 'windows', label: 'Windows', hint: window.api.platform === 'win32' ? 'Tu sesión de Windows' : 'Sólo desde una PC con Windows' },
 ]
 
 /** Alta y edición de una conexión. Al guardar se prueba. */

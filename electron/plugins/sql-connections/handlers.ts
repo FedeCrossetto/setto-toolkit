@@ -18,9 +18,8 @@ import {
  * safeStorage). La contraseña nunca sale de main: se usa para probar y para
  * copiar la cadena directo al portapapeles (se borra a los 60 s).
  *
- * La prueba usa System.Data.SqlClient de .NET Framework vía PowerShell: viene con
- * Windows, resuelve instancias con nombre (SQL Browser) y soporta Windows auth.
- * La cadena (con contraseña) va por stdin, nunca en la línea de comandos.
+ * La prueba va por el mismo camino que las consultas (query-runner.ts). La cadena, con la
+ * contraseña, nunca pasa por la línea de comandos.
  */
 const FILE = 'sql-connections.json'
 const CLEAR_AFTER_MS = 60_000

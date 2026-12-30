@@ -22,6 +22,9 @@ function phosphorWeights(): Plugin {
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore — electron-vite v5 types require Vite 6 (BuildEnvironmentOptions) but runtime works fine with Vite 5
+// tedious (SQL Server desde Mac) carga los paquetes de Azure aunque no se usen.
+const AZURE_STUB = ['@azure/identity', '@azure/core-auth', '@azure/keyvault-keys'].map((find) => ({ find, replacement: path.resolve(__dirname, 'electron/plugins/sql-connections/azure-stub.ts') }))
+
 export default defineConfig(({ mode }) => {
   // Load .env (and .env.local) without prefix filtering. Only the public OAuth ids below
   // are injected (main process only); everything else in .env stays out of the build.
@@ -29,6 +32,7 @@ export default defineConfig(({ mode }) => {
 
   return {
   main: {
+    resolve: { alias: AZURE_STUB },
     // Only `dependencies` stay external (shipped in node_modules): chokidar, electron-updater,
     // node-pty. Everything else (Supabase, ws, React, CodeMirror…) is a devDependency and gets
     // bundled — that keeps the installer small. A new runtime require in main must either be
@@ -50,6 +54,8 @@ export default defineConfig(({ mode }) => {
       __GITLAB_CLIENT_ID__: JSON.stringify(env.GITLAB_CLIENT_ID ?? ''),
     },
     build: {
+      // tds-values.ts reemplaza una función de ese archivo: tiene que recibir el módulo tal cual.
+      commonjsOptions: { defaultIsModuleExports: (id: string) => (id.includes('tedious/lib/value-parser') ? true : 'auto') },
       lib: { entry: './electron/main.ts' },
       rollupOptions: {
         // `ws` is bundled (see exclude above), but it optionally requires these

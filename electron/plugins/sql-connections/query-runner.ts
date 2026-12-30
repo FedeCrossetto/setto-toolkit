@@ -1,9 +1,11 @@
 import { spawn, type ChildProcess } from 'child_process'
 import type { SqlBatch } from '../../../src/plugins/sql-runner/sql-text'
 import type { QueryResult } from '../../../src/plugins/sql-runner/types'
+import createTdsWorker from './tds-worker?nodeWorker'
+import type { TdsMessage } from './tds-worker'
 
 /**
- * Ejecuta consultas con System.Data.SqlClient (.NET Framework, viene con Windows) vía
+ * En Windows ejecuta las consultas con System.Data.SqlClient (.NET Framework, viene con Windows) vía
  * PowerShell: instancias con nombre, Windows auth, varios lotes (GO), varios
  * resultados por lote y mensajes PRINT.
  *
@@ -16,6 +18,8 @@ import type { QueryResult } from '../../../src/plugins/sql-runner/types'
  * hubiera quedado abierto en una transacción se deshace.
  *
  * Modo lectura: todo corre dentro de una transacción que se deshace al final.
+ *
+ * En Mac y Linux las corre tds-runner.ts, en un hilo aparte (tds-worker.ts).
  */
 const SCRIPT = String.raw`
 $ErrorActionPreference = 'Stop'
@@ -232,7 +236,8 @@ const ENCODED = Buffer.from(SCRIPT, 'utf16le').toString('base64')
 export interface RunOptions { readOnly: boolean; maxRows: number; timeoutSec: number }
 
 interface Pending { started: number; done: (r: QueryResult) => void }
-interface Worker { p: ChildProcess; dead: boolean; buf: string[]; err: string; pending: Map<number, Pending> }
+interface Job { cs: string; batches: SqlBatch[]; opts: RunOptions }
+interface Worker { dead: boolean; buf: string[]; err: string; pending: Map<number, Pending>; run: (id: number, job: Job) => void; cancel: (id: number) => void; kill: () => void }
 
 let worker: Worker | null = null
 let nextId = 1
@@ -254,8 +259,41 @@ function normalize(r: QueryResult): QueryResult {
 
 function getWorker(): Worker {
   if (worker && !worker.dead) return worker
-  const p = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', ENCODED], { windowsHide: true })
-  const w: Worker = { p, dead: false, buf: [], err: '', pending: new Map() }
+  return (worker = process.platform === 'win32' ? windowsWorker() : tdsWorker())
+}
+
+/** Se cerró solo: lo que estaba en curso termina con error y el próximo pedido abre otro. */
+function gone(w: Worker): void {
+  if (w.dead) return
+  w.dead = true
+  if (worker === w) worker = null
+  const why = (w.err.trim() || 'El ejecutor de consultas se cerró').slice(0, 500)
+  for (const job of [...w.pending.values()]) job.done(failed(why, job.started))
+}
+
+function tdsWorker(): Worker {
+  const t = createTdsWorker({})
+  const send = (m: TdsMessage): void => t.postMessage(m)
+  const w: Worker = {
+    dead: false, buf: [], err: '', pending: new Map(),
+    run: (id, job) => send({ id, ...job }),
+    cancel: (id) => send({ id, cancel: true }),
+    kill: () => void t.terminate(),
+  }
+  t.on('message', (m: { id: number; result: QueryResult }) => w.pending.get(m.id)?.done(m.result))
+  t.on('error', (e) => { w.err = e.message; gone(w) })
+  t.on('exit', () => gone(w))
+  return w
+}
+
+function windowsWorker(): Worker {
+  const p: ChildProcess = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', ENCODED], { windowsHide: true })
+  const w: Worker = {
+    dead: false, buf: [], err: '', pending: new Map(),
+    run: (id, { cs, batches, opts }) => { p.stdin?.write(`${id}\t${JSON.stringify({ id, cs, batches, readOnly: opts.readOnly, maxRows: opts.maxRows, timeoutSec: opts.timeoutSec })}\n`) },
+    cancel: (id) => { p.stdin?.write(`cancel\t${id}\n`) },
+    kill: () => { p.kill() },
+  }
   p.stdout?.setEncoding('utf8')
   p.stdout?.on('data', (d: string) => {
     // Se junta recién al llegar el fin de línea: releer todo con cada pedazo trababa la app con resultados grandes.
@@ -274,41 +312,32 @@ function getWorker(): Worker {
   })
   p.stderr?.on('data', (d: Buffer) => { w.err = (w.err + d.toString()).slice(-2000) })
   p.stdin?.on('error', () => { /* se cerró: lo resuelve 'exit' */ })
-  const onGone = (): void => {
-    if (w.dead) return
-    w.dead = true
-    if (worker === w) worker = null
-    const why = (w.err.trim() || 'El ejecutor de consultas se cerró').slice(0, 500)
-    for (const job of [...w.pending.values()]) job.done(failed(why, job.started))
-  }
-  p.on('exit', onGone)
-  p.on('error', (e) => { w.err = `No se pudo ejecutar PowerShell: ${e.message}`; onGone() })
-  worker = w
+  p.on('exit', () => gone(w))
+  p.on('error', (e) => { w.err = `No se pudo ejecutar PowerShell: ${e.message}`; gone(w) })
   return w
 }
 
 /** Deja el proceso listo (al abrir la app y al entrar a Consultas o Conexiones) para que la primera consulta no espere. */
 export function warmUp(): void {
-  if (process.platform === 'win32') getWorker()
+  getWorker()
 }
 
 /** Cierra el proceso (al salir de la app). */
 export function shutdownWorkers(): void {
   const w = worker
   worker = null
-  try { w?.p.kill() } catch { /* ya terminó */ }
+  try { w?.kill() } catch { /* ya terminó */ }
 }
 
 /** Corre la consulta; `onStart` recibe cómo cancelarla. */
 export function runQuery(cs: string, batches: SqlBatch[], opts: RunOptions, onStart?: (cancel: () => void) => void): Promise<QueryResult> {
   return new Promise((resolve) => {
     const started = Date.now()
-    if (process.platform !== 'win32') { resolve(failed('Las consultas sólo están disponibles en Windows', started)); return }
     const w = getWorker()
     const id = nextId++
     const timers: ReturnType<typeof setTimeout>[] = []
     const cancel = (): void => {
-      const ask = (): void => { if (w.pending.has(id) && !w.dead) w.p.stdin?.write(`cancel\t${id}\n`) }
+      const ask = (): void => { if (w.pending.has(id) && !w.dead) w.cancel(id) }
       ask()
       // Repetido: si el aviso llega justo antes de que el servidor empiece, se pierde.
       timers.push(setTimeout(ask, 400), setTimeout(ask, 1500), setTimeout(() => job.done(failed('Consulta cancelada. El servidor todavía puede estar deshaciendo lo que hizo.', started, true)), 10_000))
@@ -327,6 +356,6 @@ export function runQuery(cs: string, batches: SqlBatch[], opts: RunOptions, onSt
     const steps = batches.reduce((n, b) => n + Math.max(1, b.repeat), 0)
     timers.push(setTimeout(() => { cancel(); job.done(failed('La consulta no respondió a tiempo', started)) }, Math.min(2 ** 31 - 1, (opts.timeoutSec * steps + 30) * 1000)))
     onStart?.(cancel)
-    w.p.stdin?.write(`${id}\t${JSON.stringify({ id, cs, batches, readOnly: opts.readOnly, maxRows: opts.maxRows, timeoutSec: opts.timeoutSec })}\n`)
+    w.run(id, { cs, batches, opts })
   })
 }

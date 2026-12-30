@@ -82,6 +82,30 @@ export function buildConnectionString(
   return parts.join(';') + ';'
 }
 
+export interface ConnectionParts { server: string; database: string; user: string; password: string; windowsAuth: boolean; trustCert: boolean; timeoutSec: number; appName: string }
+
+/** Lee una cadena armada por `buildConnectionString` (para conectarse sin SqlClient). */
+export function parseConnectionString(cs: string): ConnectionParts {
+  const v = new Map<string, string>()
+  for (const m of cs.matchAll(/([^=;]+)=(?:"((?:[^"]|"")*)"|([^;]*))(?:;|$)/g)) v.set(m[1]!.trim().toLowerCase(), m[2] !== undefined ? m[2].replace(/""/g, '"') : m[3]!)
+  const get = (k: string): string => v.get(k) ?? ''
+  return {
+    server: get('data source'), database: get('initial catalog'), user: get('user id'), password: get('password'),
+    windowsAuth: get('integrated security') === 'True', trustCert: get('trustservercertificate') === 'True',
+    timeoutSec: Number(get('connect timeout')) || 0, appName: get('application name'),
+  }
+}
+
+/** `HOST\INSTANCIA`, `host,puerto`, `tcp:host`, `.` → a dónde conectarse. Con puerto, la instancia no cuenta (como en SSMS). */
+export function serverTarget(server: string): { host: string; port?: number; instance?: string } {
+  const [name = '', port] = server.trim().replace(/^tcp:/i, '').split(',')
+  const [host = '', instance] = name.trim().split('\\')
+  const h = /^(\.|\(local\))?$/i.test(host) ? 'localhost' : host
+  if (port && Number(port)) return { host: h, port: Number(port) }
+  // MSSQLSERVER es la instancia por defecto: escucha en el puerto de siempre.
+  return instance && !/^mssqlserver$/i.test(instance) ? { host: h, instance } : { host: h }
+}
+
 /** `sqlcmd` sin contraseña (con -U la pide al ejecutar). */
 export function buildSqlcmd(p: Pick<SqlProfileDraft, 'server' | 'database' | 'auth' | 'user'>): string {
   const q = (s: string): string => `"${s.replace(/"/g, '\\"')}"`

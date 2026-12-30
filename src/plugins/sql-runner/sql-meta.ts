@@ -202,6 +202,8 @@ export interface FriendlyError { title: string; hint: string }
 /** Un error de SQL Server / SqlClient en una línea que se entiende (el detalle queda aparte). */
 export function friendlyError(raw: string | undefined, problem: 'auth' | 'server' | null): FriendlyError {
   const e = raw ?? ''
+  if (/tu sesi[oó]n de windows/i.test(e)) return { title: 'Esta conexión usa tu sesión de Windows', hint: 'Desde esta computadora elegí SQL Server, con usuario y contraseña.' }
+  if (/certificado de .* no es de confianza/i.test(e)) return { title: 'El certificado del servidor no es de confianza', hint: 'Si el servidor es tuyo, activá «Confiar en el certificado del servidor».' }
   if (problem === 'auth' || /login failed|inicio de sesi[oó]n/i.test(e)) return { title: 'Usuario o contraseña rechazados', hint: 'La contraseña puede haber vencido o cambiado.' }
   if (/timeout|timed out|tiempo de espera/i.test(e)) return { title: 'El servidor no responde', hint: 'Revisá la VPN, la IP o el puerto.' }
   if (/network-related|not found|no se (encuentra|encontr)|ya no est[aá] disponible|could not open a connection|instance|instancia/i.test(e)) {
