@@ -34,6 +34,7 @@ function connectError(e: TdsError, server: string, trust: boolean): string {
   if (e.code === 'EINSTLOOKUP') return `No se encontró la instancia de ${server}. Probá con la dirección y el puerto: servidor,puerto`
   if (/ENOTFOUND|EAI_AGAIN/.test(all)) return `No se encuentra el servidor ${server}`
   if (/ECONNREFUSED/.test(all)) return `${server} no acepta conexiones en ese puerto`
+  if (/ECONNRESET|socket hang up|connection lost|unexpected end of message/i.test(all)) return `${server} cortó la conexión. Si recién lo prendiste, esperá unos segundos y probá otra vez.`
   if (e.code === 'ETIMEOUT' || /ETIMEDOUT|EHOSTUNREACH|ENETUNREACH/.test(all)) return `Se agotó el tiempo de espera al conectar con ${server}`
   if (/did not negotiate encryption/.test(all)) return `${server} no acepta conexiones cifradas`
   if (!trust && /certificate|altnames|self.signed/i.test(all)) return `El certificado de ${server} no es de confianza: ${e.message}`

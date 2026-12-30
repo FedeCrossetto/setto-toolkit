@@ -28,13 +28,14 @@ export const INT = [0x26, 4]
 export interface FakeServer { port: number; log: string[]; stop: () => Promise<void> }
 
 /** `reply` devuelve los bloques de la respuesta, o null para no contestar hasta que se cancele. */
-export async function fakeServer(reply: (sql: string) => Buffer[] | null, opts: { tls?: { key: string; cert: string }; loginError?: Buffer; silent?: boolean } = {}): Promise<FakeServer> {
+export async function fakeServer(reply: (sql: string) => Buffer[] | null, opts: { tls?: { key: string; cert: string }; loginError?: Buffer; silent?: boolean; hangUp?: boolean } = {}): Promise<FakeServer> {
   const log: string[] = []
   const sockets = new Set<net.Socket>()
   const server = net.createServer((socket) => {
     sockets.add(socket)
     socket.on('error', () => undefined).on('close', () => { sockets.delete(socket); log.push('close') })
     if (opts.silent) return
+    if (opts.hangUp) { socket.once('data', () => socket.end()); return }
     let out: Duplex = socket, shaking: Duplex | null = null
     const send = (body: Buffer, type = 4): void => {
       for (let at = 0; at === 0 || at < body.length; at += 4000) {

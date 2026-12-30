@@ -124,6 +124,12 @@ describe('runTds: conexión', () => {
     expect(off.error).toContain('no acepta conexiones')
     expect(connectionProblem(off)).toBe('server')
   })
+  it('servidor que todavía está arrancando: corta y lo explica', async () => {
+    const s = await start(() => null, { hangUp: true })
+    const r = await run(s, 'select 1')
+    expect(r).toMatchObject({ ok: false, phase: 'connect', error: expect.stringContaining('esperá unos segundos') })
+    expect(connectionProblem(r)).toBe('server')
+  })
   it('sesión de Windows: explica qué hacer', async () => {
     const r = await runTds(buildConnectionString({ server: 'x', database: '', auth: 'windows', user: '', trustCert: true }, null), [], { readOnly: true, maxRows: 1, timeoutSec: 5 })
     expect(friendlyError(r.error, connectionProblem(r)).title).toContain('sesión de Windows')
