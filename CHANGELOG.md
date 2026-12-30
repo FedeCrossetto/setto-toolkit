@@ -17,6 +17,7 @@ Novedades de Setto por versión. Lo lee Ajustes → Acerca de → "Ver novedades
 - Ajustes → Sincronización: notas, textos guardados y contraseñas en todas tus computadoras, con tu propio Supabase. Las contraseñas viajan cifradas con una contraseña maestra que sólo sabés vos; las notas y los textos, sin cifrar.
 - Consultas SQL funciona en Mac, con usuario y contraseña de SQL Server. La conexión va siempre cifrada. Entrar con la sesión de Windows sigue siendo sólo desde una PC con Windows.
 - Claves: avisa si hay contraseñas guardadas desde otra computadora y, si una quedó distinta en las dos, deja elegir cuál vale.
+- Repositorios: en Mac y Linux, las palabras con acento también aparecen en los archivos Windows-1252, sea cual sea el idioma del sistema.
 - Portapapeles: las claves secretas de Supabase se tapan y no se guardan, como las demás.
 
 ## 3.4.0 (sin publicar)

@@ -74,7 +74,8 @@ export async function readText(file: string): Promise<string | null> {
   return s?.isFile() && s.size <= MAX_FILE ? decode(await fs.promises.readFile(file)) : null
 }
 
-const GIT_ENV = { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' }
+/** Con un idioma UTF-8, git descarta las líneas en Windows-1252: `LC_ALL=C` hace que compare bytes. */
+export const GIT_ENV = { ...process.env, LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' }
 export const git = (cwd: string, args: string[]): Promise<Buffer> => new Promise((resolve, reject) => {
   execFile('git', args, { cwd, encoding: 'buffer', maxBuffer: 50 * 1024 * 1024, timeout: REPO_TIMEOUT_MS, windowsHide: true, env: GIT_ENV }, (e, out) => (e ? reject(e) : resolve(out)))
 })

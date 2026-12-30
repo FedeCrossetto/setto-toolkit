@@ -4,7 +4,7 @@ import os from 'os'
 import path from 'path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { buildMatcher } from '../file-editor/replace'
-import { around, dirtyFiles, fileFilter, findRepos, grepArgs, parseLine, pathspecs, repoOf, searchText, untracked } from './engine'
+import { around, dirtyFiles, fileFilter, findRepos, grepArgs, parseLine, pathspecs, repoOf, searchText, untracked, GIT_ENV } from './engine'
 import type { RepoQuery } from '../../../src/plugins/repo-search/local-types'
 
 describe('buscar en los repos bajados', () => {
@@ -56,7 +56,7 @@ describe('buscar en los repos bajados', () => {
     })
     it('una palabra con acento aparece en UTF-8 y en Windows-1252, y no trae de más', () => {
       const r = path.join(root, 'acentos'); fs.mkdirSync(path.join(r, 'sub (x86)'), { recursive: true })
-      const git = (...a: string[]): string => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: r, encoding: 'latin1' })
+      const git = (...a: string[]): string => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: r, encoding: 'latin1', env: GIT_ENV })
       fs.writeFileSync(path.join(r, 'a.cs'), 'el código (uno)\n'); fs.writeFileSync(path.join(r, 'sub (x86)', 'b.vb'), Buffer.from('EL CÓDIGO (UNO)\r\nel cüdigo (uno)\r\n', 'latin1'))
       git('init', '-q'); git('add', '-A'); git('commit', '-q', '-m', 'x')
       const find = (q: RepoQuery, sub = ''): string[] => { const re = buildMatcher(q.query, false, q); return git(...grepArgs(q, 'HEAD', sub)).split('\n').map((l) => parseLine(l, re)?.text ?? '').filter(Boolean) }
