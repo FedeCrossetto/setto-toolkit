@@ -2,9 +2,8 @@
  * Genera icon.ico multi-resolución (Windows), app-icon-512.png e icon.icns (macOS)
  * desde un PNG maestro.
  *
- * Para macOS se aplica una máscara de esquinas redondeadas (radio ~22.5% del lado,
- * igual al estándar de Apple) que hace las esquinas transparentes. macOS superpone
- * su propio recorte encima, así el ícono se ve nativo en el Dock sin esquinas blancas.
+ * El de macOS lleva el margen de Apple (dibujo de 824 en un lienzo de 1024): sin él se ve
+ * más grande que los demás en el Dock. Se arma sólo en una Mac (`iconutil`).
  *
  * Para Windows se usa el artwork sin transparencia forzada (el .ico incluye canal alpha
  * del original pero no recorta las esquinas, que en Windows se ven bien cuadradas).
@@ -12,6 +11,7 @@
  * Uso:
  *   node scripts/generate-app-icon.mjs
  *   node scripts/generate-app-icon.mjs path/to/master.png
+ *   node scripts/generate-app-icon.mjs --mac        (sólo icon.icns; no toca el .ico dibujado a mano)
  */
 
 import fs from 'fs'
@@ -65,8 +65,19 @@ async function renderMacFrame(src, size, resizeOpts, pngOpts) {
     .toBuffer()
 }
 
+/** Cuadro para el .icns: el dibujo entero, con el margen transparente de Apple. */
+async function renderIcnsFrame(src, size, resizeOpts, pngOpts) {
+  const body = Math.round(size * 824 / 1024 / 2) * 2
+  const pad = (size - body) / 2
+  return sharp(src).resize(body, body, resizeOpts)
+    .extend({ top: pad, bottom: pad, left: pad, right: pad, background: { r: 0, g: 0, b: 0, alpha: 0 } })
+    .png(pngOpts).toBuffer()
+}
+
 async function main() {
-  const inputArg = process.argv[2]
+  const args = process.argv.slice(2)
+  const onlyMac = args.includes('--mac')
+  const inputArg = args.find((a) => !a.startsWith('--'))
   const src = path.resolve(root, inputArg ?? 'public/icon-v2.png')
   const outIco    = path.join(root, 'public/icon.ico')
   const outPng512 = path.join(root, 'public/app-icon-512.png')
@@ -90,20 +101,22 @@ async function main() {
   const resizeOpts = { kernel: sharp.kernel.lanczos3, fit: 'cover', position: 'centre' }
   const pngOpts   = { compressionLevel: 9, adaptiveFiltering: true }
 
-  // ── Windows .ico (sin recorte de esquinas — Windows no las redondea) ──────
-  const icoBuffers = await Promise.all(
-    ICO_SIZES.map((size) =>
-      sharp(trimmed).resize(size, size, resizeOpts).png(pngOpts).toBuffer()
+  if (!onlyMac) {
+    // ── Windows .ico (sin recorte de esquinas — Windows no las redondea) ──────
+    const icoBuffers = await Promise.all(
+      ICO_SIZES.map((size) =>
+        sharp(trimmed).resize(size, size, resizeOpts).png(pngOpts).toBuffer()
+      )
     )
-  )
-  const ico = await pngToIco(icoBuffers)
-  fs.writeFileSync(outIco, ico)
-  console.log(`OK  ${path.relative(root, outIco)} (${(ico.length / 1024).toFixed(0)} KB, ${ICO_SIZES.length} tamaños)`)
+    const ico = await pngToIco(icoBuffers)
+    fs.writeFileSync(outIco, ico)
+    console.log(`OK  ${path.relative(root, outIco)} (${(ico.length / 1024).toFixed(0)} KB, ${ICO_SIZES.length} tamaños)`)
 
-  // ── PNG 512×512 con esquinas redondeadas (electron-builder / Linux / preview) ─
-  const png512 = await renderMacFrame(trimmed, 512, resizeOpts, pngOpts)
-  fs.writeFileSync(outPng512, png512)
-  console.log(`OK  ${path.relative(root, outPng512)} (512×512, esquinas redondeadas)`)
+    // ── PNG 512×512 con esquinas redondeadas (electron-builder / Linux / preview) ─
+    const png512 = await renderMacFrame(trimmed, 512, resizeOpts, pngOpts)
+    fs.writeFileSync(outPng512, png512)
+    console.log(`OK  ${path.relative(root, outPng512)} (512×512, esquinas redondeadas)`)
+  }
 
   // ── macOS .icns via iconutil (solo disponible en macOS) ───────────────────
   if (process.platform !== 'darwin') {
@@ -120,7 +133,7 @@ async function main() {
       const tasks = []
       if (size !== 1024) {
         tasks.push(
-          renderMacFrame(trimmed, size, resizeOpts, pngOpts).then((buf) =>
+          renderIcnsFrame(trimmed, size, resizeOpts, pngOpts).then((buf) =>
             fs.promises.writeFile(path.join(iconsetDir, `icon_${size}x${size}.png`), buf)
           )
         )
@@ -128,7 +141,7 @@ async function main() {
       const half = size / 2
       if (Number.isInteger(half)) {
         tasks.push(
-          renderMacFrame(trimmed, size, resizeOpts, pngOpts).then((buf) =>
+          renderIcnsFrame(trimmed, size, resizeOpts, pngOpts).then((buf) =>
             fs.promises.writeFile(path.join(iconsetDir, `icon_${half}x${half}@2x.png`), buf)
           )
         )
